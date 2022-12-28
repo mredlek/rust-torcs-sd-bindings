@@ -1,12 +1,8 @@
-use std::{alloc::Layout, borrow::Cow, marker::PhantomData};
+use std::os::raw::{c_int, c_void};
+use std::{alloc::Layout, borrow::Cow, cell::RefCell, marker::PhantomData};
 
 use bumpalo::Bump;
 use encoding_rs::Encoding;
-
-struct RobotInitTrackContext<'module: 'this, 'this, Rob: Robot + 'static> {
-    module_data: &'this mut <Rob as Robot>::ModuleData<'module>,
-    shared_module_data: &'this mut <Rob as Robot>::SharedModuleData<'module>,
-}
 
 struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,
@@ -18,7 +14,7 @@ trait BumpExt {
 }
 
 impl BumpExt for Bump {
-    fn allocate_ctring(&self, input: String, encoding: &'static Encoding) -> *const i8 {
+    fn allocate_cstring(&self, input: String, encoding: &'static Encoding) -> *const i8 {
         let bytes = encoding.encode(input.as_str()).0;
         let bytes = bytes.as_ref();
         let layout = Layout::array::<u8>(bytes.len() + 1).expect("u8 has a valid layout");
@@ -36,31 +32,43 @@ impl RobotModuleDriverBuilder {
     fn into_modinfo<'module>(
         self,
         arena: &'module bumpalo::Bump,
+        callbacks: crate::ffi::tfModPrivInit,
         index: i32,
     ) -> crate::ffi::ModInfo {
         static ENCODING: &'static encoding_rs::Encoding = encoding_rs::UTF_8;
-        let mut res = crate::ffi::ModInfo {
+        crate::ffi::ModInfo {
             name: arena.allocate_cstring(self.name, ENCODING),
             desc: arena.allocate_cstring(self.desc, ENCODING),
-            fctInit: todo!(),
+            fctInit: callbacks,
             gfId: crate::ffi::ROB_IDENT,
             index,
             prio: 0,
             magic: 0,
-        };
-        res
+        }
     }
 }
 
 struct RobotModule<Rob: Robot>(PhantomData<Rob>);
 
-impl<Rob: Robot> crate::module::ModuleInfo for RobotModule<Rob> {
-    fn init_module(tf_mod_info: &mut *mut crate::ffi::ModInfo) {
+impl<Rob: Robot + 'static> crate::module::SelfRefArena for RobotModule<Rob> {
+    type InitArgs<'module: 'this, 'this> = (
+        &'this mut *mut crate::ffi::ModInfo,
+        crate::ffi::tfModPrivInit,
+    );
+    type Instance<'module> = RobotModuleInstanceData<'module, Rob>;
+
+    fn init<'module: 'this, 'this>(
+        arena: &'module Bump,
+        init_args: (
+            &'this mut *mut crate::ffi::ModInfo,
+            crate::ffi::tfModPrivInit,
+        ),
+    ) -> bumpalo::boxed::Box<'module, RobotModuleInstanceData<'module, Rob>> {
         let mut builder = RobotModuleBuilder {
             fixed_drivers: Vec::new(),
             free_driver: None,
         };
-        <Rob as Robot>::init_module(&mut builder);
+        let module_data = <Rob as Robot>::init_module(&mut builder);
         let number_of_instances = builder.fixed_drivers.len()
             + builder
                 .free_driver
@@ -68,16 +76,92 @@ impl<Rob: Robot> crate::module::ModuleInfo for RobotModule<Rob> {
                 .and_then(|_| Some(1usize))
                 .unwrap_or(0usize);
         let mut array = Vec::with_capacity(number_of_instances);
-        let arena = Bump::new();
         for robot in builder.fixed_drivers.into_iter() {
-            array.push(robot.into_modinfo(&arena, array.len() as i32));
+            array.push(robot.into_modinfo(&arena, init_args.1.clone(), array.len() as i32));
         }
         if let Some(robot) = builder.free_driver {
-            array.push(robot.into_modinfo(&arena, array.len() as i32));
+            array.push(robot.into_modinfo(&arena, init_args.1.clone(), array.len() as i32));
         }
-        *tf_mod_info = Box::leak(array.into_boxed_slice()).as_mut_ptr();
-        // TODO: store arena
+        *(init_args.0) = Box::into_raw(array.into_boxed_slice()) as *mut crate::ffi::ModInfo;
+        bumpalo::boxed::Box::new_in(
+            RobotModuleInstanceData {
+                module_data,
+                track_data: std::ptr::null_mut(),
+                shared_track_data: None,
+            },
+            arena,
+        )
     }
+}
+
+impl<'module, Rob: Robot> RobotModuleInstanceData<'module, Rob> {
+    fn new_track<'this>(
+        &mut self,
+        index: c_int,
+        track: *const crate::ffi::tTrack,
+        car_handle: *const c_void,
+        my_car_settings: *mut *const c_void,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn new_race<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn pause_race<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn resume_race<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn end_race<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn drive<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+    fn shutdown<'this>(&'this mut self, index: c_int) {
+        todo!();
+    }
+    fn pit_cmd<'this>(
+        &'this mut self,
+        index: c_int,
+        car: *const crate::ffi::tCarElt,
+        s: *const crate::ffi::tSituation,
+    ) {
+        todo!();
+    }
+}
+
+struct RobotModuleInstanceData<'module, Rob: Robot> {
+    module_data: <Rob as Robot>::ModuleData<'module>,
+    shared_track_data: Option<*mut c_void>,
+    track_data: *mut c_void,
 }
 
 struct RobotModuleDriverBuilder {
@@ -105,28 +189,126 @@ impl RobotModuleBuilder {
     }
 }
 
+struct CSituation<'this>(*const crate::ffi::tSituation, PhantomData<&'this ()>);
+struct CCar<'track: 'this, 'this>(
+    *const crate::ffi::tCarElt,
+    PhantomData<&'track ()>,
+    PhantomData<&'this ()>,
+);
+struct CTrack<'track: 'this, 'this>(
+    *const crate::ffi::tTrack,
+    PhantomData<&'track ()>,
+    PhantomData<&'this ()>,
+);
+type CCarSettings = *const c_void;
+
 trait Robot {
-    type SharedModuleData<'module>: Default;
-    type SharedTrackData<'module: 'track, 'track>: Default;
     type ModuleData<'module>;
     type TrackData<'module: 'track, 'track>;
+    type RaceData<'module: 'track, 'track: 'race, 'race>;
 
     fn init_module<'module>(builder: &mut RobotModuleBuilder) -> Self::ModuleData<'module>;
-    fn init_track<'module: 'track, 'track>(
-        &mut self,
-        carXml: MutCCarFile,
-    ) -> (Self::TrackData<'module, 'track>, RCarSetupFile);
+    fn new_track<'module: 'track, 'track: 'this, 'this>(
+        index: usize,
+        tract: CTrack<'track, 'this>,
+        carHandle: CCar<'module, 'this>,
+        myCarSettings: &mut CCarSettings,
+        s: CSituation<'this>,
+        ctx_module: &mut Self::ModuleData<'module>,
+    );
+    fn new_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
+    fn pause_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
+    fn resume_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
+    fn end_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
+    fn drive(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
+    fn shutdown(index: c_int);
+    fn pit_cmd(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation);
 }
 
+struct StaticInstance<Rob: Robot + 'static>(
+    std::cell::RefCell<
+        std::option::Option<crate::module::SelfRefInstance<crate::robot::RobotModule<Rob>>>,
+    >,
+);
+
+#[macro_export]
 macro_rules! module {
     ({ name: $name:ident, info_type: $info_type:ty }) => {
-        extern "C" {
-            fn $name(tfModInfo *modInfo)
+        mod module_macros
+        {
+            mod $name
             {
-                module_entry<<$info_type as ModuleInfo>>(modInfo);
+                static INSTANCE = std::cell::RefCell<std::Option<$crate::module::SelfRefInstance<$crate::robot::RobotModuleInstance<Robot>>>>;
+                extern "C" {
+                    use std::os::raw::{c_int, c_void};
+                    #[no_mangle]
+                    pub fn $name(tfModInfo *modInfo)
+                    {
+                        let fct_init = crate::ffi::RobotItf {
+                        };
+
+                        module_entry(fct_init, (&mut modInfo, create_fct_init));
+                    }
+                    fn create_fct_init(index: c_int, itf: *mut c_void)
+                    {
+                        let itf: *mut crate::ffi::tRobotItf = itf as *mut crate::ffi::tRobotItf;
+                        itf.rbNewTrack= Some(new_track);
+                        itf.rbNewRace= Some(new_race);
+                        itf.rbPauseRace= Some(pause_race);
+                        itf.rbResumeRace= Some(resume_race);
+                        itf.rbEndRace= Some(end_race);
+                        itf.rbDrive= Some(drive);
+                        itf.rbPitCmd= Some(pin_cmd);
+                        itf.rbShutdown= Some(shutdown);
+                    }
+
+                    fn new_track(index: c_int, crate::ffi::tTrack *track, carHandle: * const c_void, myCarSettings: *mut *const c_void, s: *const crate::ffi::tSituation) {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.new_track(index, track, car_handle, my_car_settings);
+                    }
+                    fn new_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation) {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.new_race(index, car, s);
+                    }
+                    fn pause_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation)
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.pause_race(index, car, s);
+                    }
+                    fn resume_race(index: c_int, car: *const crate::ffi::tCarElt,s: *const  crate::ffi::tSituation)
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.resume_race(index, car, s);
+                    }
+                    fn end_race(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation)
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.end_race(index, car, s);
+                    }
+                    fn drive(index: c_int, car: *const crate::ffi::tCarElt, s: *const crate::ffi::tSituation)
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.drive(index, car, s);
+                    }
+                    fn shutdown(index: c_int);
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.shutdown(index);
+                    }
+                    fn pit_cmd(index: c_int, car: * const crate::ffi::tCarElt, s: *const crate::ffi::tSituation)
+                    {
+                        let mut instance = unsafe{INSTANCE.borrow().as_ref().get_instance()};
+                        instance.pit_cmd(index, car, s);
+                    }
+                }
             }
         }
     };
+}
+
+/*
+struct ModuleDriverData {
+    drivers: bumpalo::collections::Vec<DriverData>,
 }
 
 type MutCCarFile = *mut std::ffi::c_void;
@@ -168,3 +350,4 @@ where
     fn drive(&self) -> DriveCommand;
     fn pit(&self) -> PitCommand;
 }
+*/

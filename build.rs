@@ -56,6 +56,7 @@ fn main() {
             .clang_arg("c++")
             .clang_arg("-Ic_include/speeddreams")
             .clang_arg("-Ic_include/speeddreams/tmath")
+            .clang_arg("-stdlib=libc++")
             //.clang_arg("-I/usr/include")
             //.clang_arg("-I/usr/lib/clang/15.0.5/include")
             .clang_arg("-DTGF_API=")
@@ -67,7 +68,7 @@ fn main() {
             .allowlist_file("c_include/speeddreams/tgf.h")
             //.allowlist_file("c_include/speeddreams/modinfo.h")
             //.allowlist_file("c_include/speeddreams/robot.h")
-            .opaque_type("std::*")
+            .opaque_type("std::.*")
             // Tell cargo to invalidate the built crate whenever any of the
             // included header files changed.
             .parse_callbacks(Box::new(bindgen::CargoCallbacks))
