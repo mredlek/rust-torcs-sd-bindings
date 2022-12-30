@@ -32,14 +32,14 @@ impl RobotModuleDriverBuilder {
     fn into_modinfo<'module>(
         self,
         arena: &'module bumpalo::Bump,
-        callbacks: crate::ffi::tfModPrivInit,
+        fct_init: crate::ffi::tfModPrivInit,
         index: i32,
     ) -> crate::ffi::ModInfo {
         static ENCODING: &'static encoding_rs::Encoding = encoding_rs::UTF_8;
         crate::ffi::ModInfo {
             name: arena.allocate_cstring(self.name, ENCODING),
             desc: arena.allocate_cstring(self.desc, ENCODING),
-            fctInit: callbacks,
+            fctInit: fct_init,
             gfId: crate::ffi::ROB_IDENT,
             index,
             prio: 0,
