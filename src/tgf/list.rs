@@ -253,12 +253,12 @@ impl TgfEntry<T>
         }
     }
 
-    fn last_entry_ptr(&self) -> *mut TgyEntry<T>
+    fn prev_entry_ptr(&self) -> *mut TgyEntry<T>
     {
         self.tqe_prev
     }
 
-    fn last_entry_ptr_option(&self) -> Option<*mut TgyEntry<T>>
+    fn prev_entry_ptr_option(&self) -> Option<*mut TgyEntry<T>>
     {
         if self.tqe_prev == std::ptr::null() {
             None
@@ -289,5 +289,14 @@ impl<T> TgfHead<T>
 
         }
     }
-    fn first_
 }
+
+impl<T> TgfLink<T>
+{
+    fn current(&self) -> &T
+    {
+        let current_ptr = self.prev_entry_ptr().next_ptr();
+        unsafe { &*current_ptr }
+    }
+}
+
