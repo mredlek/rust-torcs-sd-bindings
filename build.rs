@@ -21,14 +21,24 @@ fn main() {
         let torcs_bindings = bindgen::Builder::default()
             // The input header we would like to generate
             // bindings for.
-            .clang_arg("--language=c++")
-            .clang_arg("-Ic_include/torcs");
+            .clang_arg("-x")
+            .clang_arg("c++")
+            //.clang_arg("--language=c++")
+            .clang_arg("-Ic_include/torcs")
+            //.clang_arg("-I/usr/include/c++/16/cstring")
+        //    .clang_arg("-std=c17");
+        //
+        ;
         let torcs_bindings = torcs_bindings
-            .header("c_include/torcs/tgf.h")
             .header("c_include/torcs/robot.h")
-            .allowlist_file("c_include/torcs/tgf.h")
-            .allowlist_file("c_include/torcs/robot.h")
-            .allowlist_file("c_include/torcs/raceman.h");
+            .header("c_include/torcs/raceman.h")
+            .header("c_include/torcs/tgf.h")
+            .header("c_include/torcs/car.h")
+            //.blocklist_file(".*/c_include/torcs/car.h")
+            //.allowlist_file(".*/c_include/torcs/robot.h")
+            //.allowlist_file(".*/c_include/torcs/raceman.h")
+            //.allowlist_file(".*/c_include/torcs/tgf.h");
+            ;
         let torcs_bindings = torcs_bindings
             .opaque_type("std::*")
             // Tell cargo to invalidate the built crate whenever any of the
