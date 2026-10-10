@@ -28,10 +28,10 @@ fn main() {
             //.clang_arg("-I/usr/include/c++/16/cstring")
             //    .clang_arg("-std=c17");
             //
+            .header("c_include/torcs/tgf.h")
+            .header("c_include/torcs/robot.h")
             .header("c_include/torcs/raceman.h")
-            //.header("c_include/torcs/robot.h")
-            //.header("c_include/torcs/tgf.h")
-            //.header("c_include/torcs/car.h")
+            .header("c_include/torcs/car.h")
             //.blocklist_file(".*/c_include/torcs/car.h")
             .allowlist_file(".*/c_include/torcs/.*.h")
             .opaque_type("std::*")
@@ -39,7 +39,6 @@ fn main() {
             // included header files changed.
             .parse_callbacks(Box::new(bindgen::CargoCallbacks))
             .layout_tests(false)
-            .emit_clang_ast()
             // Finish the builder and generate the bindings.
             .generate()
             // Unwrap the Result and panic on failure.
