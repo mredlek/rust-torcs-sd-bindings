@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::MaybeUninit;
 use std::os::raw::{c_int, c_void};
 use std::sync::Mutex;
-use std::{alloc::Layout, borrow::Cow, cell::RefCell, marker::PhantomData};
+use std::{alloc::Layout, marker::PhantomData};
 
 use bumpalo::Bump;
 use encoding_rs::Encoding;
@@ -326,52 +326,52 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
     }
     fn new_race<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) {
         todo!();
     }
     fn pause_race<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) {
         todo!();
     }
     fn resume_race<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) {
         todo!();
     }
     fn end_race<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) {
         todo!();
     }
     fn drive<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) {
         todo!();
     }
-    fn shutdown<'this>(&'this mut self, index: c_int) {
+    fn shutdown<'this>(&'this mut self, _index: c_int) {
         todo!();
     }
     fn pit_cmd<'this>(
         &'this mut self,
-        index: c_int,
-        car: *const crate::ffi::tCarElt,
-        s: *const crate::ffi::tSituation,
+        _index: c_int,
+        _car: *const crate::ffi::tCarElt,
+        _s: *const crate::ffi::tSituation,
     ) -> i32 {
         todo!();
     }
