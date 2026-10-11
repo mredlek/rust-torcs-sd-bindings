@@ -3,7 +3,7 @@
 <params name="Tutorial 1" type="robotdef">
   <section name="Robots">
     <section name="index">
-      <section name="1">
+      <section name="0">
         <attstr name="name" val="Tutorial 1"/>
         <attstr name="desc" val="A first centerline-following robot"/>
         <attstr name="team" val="Tutorial"/>

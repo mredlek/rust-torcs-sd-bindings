@@ -1,7 +1,7 @@
 SHARE_PREFIX ?= /home/mart/apps/torcs/install/share/games/torcs
 LIB_PREFIX ?= /home/mart/apps/torcs/install/lib/torcs
 CARGO ?= cargo
-CRATE_LIB := target/release/libtutorial1.so
+CRATE_LIB := target/debug/libtutorial1.so
 
 .PHONY: all build install
 

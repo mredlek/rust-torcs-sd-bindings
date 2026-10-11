@@ -5,6 +5,7 @@ use torcs_sd_bindings::{
     robot::{CCar, CCarSettings, CSituation, CTrack, PitCmdCallbackResult, Robot},
 };
 
+#[allow(dead_code)]
 struct Tutorial1 {}
 
 torcs_sd_bindings::robotmodule!(tutorial1: crate::Tutorial1);

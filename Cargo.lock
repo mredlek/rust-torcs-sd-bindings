@@ -367,6 +367,7 @@ dependencies = [
  "bumpalo",
  "bytemuck",
  "encoding_rs",
+ "libc",
  "libxml",
  "serde",
  "smallvec",

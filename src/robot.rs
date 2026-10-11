@@ -1,11 +1,11 @@
 use std::collections::HashMap;
+use std::ffi::CString;
+use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::os::raw::{c_int, c_void};
 use std::sync::Mutex;
-use std::{alloc::Layout, marker::PhantomData};
 
 use bumpalo::Bump;
-use encoding_rs::Encoding;
 
 use crate::car::CarControl;
 
@@ -14,7 +14,7 @@ pub struct RobotModuleBuilder {
     free_driver: Option<RobotModuleDriverBuilder>,
 }
 
-trait BumpExt {
+/*trait BumpExt {
     fn allocate_cstring(&self, input: String, encoding: &'static Encoding) -> *mut i8;
 }
 
@@ -32,18 +32,18 @@ impl BumpExt for Bump {
         dst.as_ptr() as *mut i8
     }
 }
+*/
 
 impl RobotModuleBuilder {
     pub fn into_modinfo<'module>(
         self,
-        arena: &'module bumpalo::Bump,
         fct_init: crate::ffi::tfModPrivInit,
     ) -> Box<[crate::ffi::tModInfo]> {
         let mut result: Vec<crate::ffi::tModInfo> = self
             .fixed_drivers
             .into_iter()
             .enumerate()
-            .map(|(index, driver)| driver.into_modinfo(index as i32, arena, fct_init))
+            .map(|(index, driver)| driver.into_modinfo(index as i32, fct_init))
             .collect();
         result.resize_with(crate::ffi::MAX_MOD_ITF as usize, || unsafe {
             std::mem::zeroed::<crate::ffi::ModInfo>()
@@ -61,16 +61,18 @@ impl RobotModuleDriverBuilder {
     fn into_modinfo<'module>(
         self,
         index: i32,
-        arena: &'module bumpalo::Bump,
         fct_init: crate::ffi::tfModPrivInit,
     ) -> crate::ffi::tModInfo {
-        static ENCODING: &'static encoding_rs::Encoding = encoding_rs::UTF_8;
         crate::ffi::tModInfo {
-            name: arena.allocate_cstring(self.name, ENCODING),
-            desc: arena.allocate_cstring(self.desc, ENCODING),
+            name: unsafe {
+                libc::strdup(CString::new(self.name).expect("String to CString").as_ptr())
+            },
+            desc: unsafe {
+                libc::strdup(CString::new(self.desc).expect("String to CString").as_ptr())
+            },
             fctInit: fct_init,
             gfId: crate::ffi::ROB_IDENT,
-            index,
+            index: index,
             prio: 0,
             magic: 0,
         }
@@ -94,7 +96,7 @@ impl<Rob: Robot> RobotModuleInstanceData<'static, 'static, 'static, Rob> {
             &mut builder,
             result.module_arena(),
         ));
-        let modinfos = builder.into_modinfo(result.module_arena(), fct_init);
+        let modinfos = builder.into_modinfo(fct_init);
         (modinfos, result)
     }
 
@@ -506,22 +508,22 @@ macro_rules! robotmodule {
             mod $name {
                 type InstanceData =
                     $crate::robot::RobotModuleInstanceData<'static, 'static, 'static, $robot_trait>;
-                /*static INSTANCE: std::sync::Mutex<Option<InstanceData>> =
-                std::sync::Mutex::new(None);*/
+                static INSTANCE: std::sync::Mutex<Option<InstanceData>> =
+                    std::sync::Mutex::new(None);
                 #[unsafe(no_mangle)]
-                pub fn $name(mod_info: *mut $crate::ffi::tModInfo) {
-                    /*let mut instance = INSTANCE.try_lock().expect("no parallel module init");
+                pub fn $name(mod_info: *mut $crate::ffi::tModInfo) -> i32 {
+                    let mut instance = INSTANCE.try_lock().expect("no parallel module init");
                     let (mut modinfos, instancedata) = InstanceData::new(Some(create_fct_init));
                     unsafe {
                         std::ptr::copy_nonoverlapping(
-                            mod_info,
                             modinfos.as_mut_ptr(),
+                            mod_info,
                             modinfos.len(),
                         )
                     };
-                    *instance = Some(instancedata);*/
+                    *instance = Some(instancedata);
+                    0
                 }
-                /*
                 unsafe extern "C" fn create_fct_init(
                     _index: std::ffi::c_int,
                     itf: *mut std::ffi::c_void,
@@ -590,7 +592,7 @@ macro_rules! robotmodule {
                 ) -> i32 {
                     $crate::robot::RobotModuleInstanceData::pit_cmd_static(&INSTANCE, index, car, s)
                         as i32
-                }*/
+                }
             }
         }
     };
