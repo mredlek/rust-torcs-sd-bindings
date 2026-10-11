@@ -1,16 +1,22 @@
+[workspace]
+members=["tutorial1"]
+
 [package]
 name = "torcs-sd-bindings"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
 anyhow = "1.0.66"
+bitflags = { version = "2.13.2", features = ["bytemuck", "std"] }
 bumpalo = { version = "3.11.1", features = ["boxed", "collections"] }
+bytemuck = "1.25.2"
 encoding_rs = "0.8.31"
 libxml = "0.3.1"
 serde = { version = "1.0.152", features = ["serde_derive"] }
+smallvec = { version = "1.16.3", features = ["const_generics"] }
 thiserror = "1.0.38"
 uom = "0.38.0"
 
@@ -20,3 +26,6 @@ bindgen = "*"
 [features]
 default = []
 speeddreams = []
+
+[profile.debug]
+panic = "abort"

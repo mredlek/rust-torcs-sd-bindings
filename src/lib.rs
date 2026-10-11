@@ -1,6 +1,6 @@
-mod ffi;
-mod module;
-mod robot;
+pub mod car;
+pub mod ffi;
+pub mod module;
+pub mod robot;
 //mod tgf;
 //mod tgfxml;
-mod tutorial;

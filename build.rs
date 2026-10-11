@@ -29,15 +29,15 @@ fn main() {
             //    .clang_arg("-std=c17");
             //
             .header("c_include/torcs/tgf.h")
+            .header("c_include/torcs/car.h")
             .header("c_include/torcs/robot.h")
             .header("c_include/torcs/raceman.h")
-            .header("c_include/torcs/car.h")
             //.blocklist_file(".*/c_include/torcs/car.h")
             .allowlist_file(".*/c_include/torcs/.*.h")
             .opaque_type("std::*")
             // Tell cargo to invalidate the built crate whenever any of the
             // included header files changed.
-            .parse_callbacks(Box::new(bindgen::CargoCallbacks))
+            .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
             .layout_tests(false)
             // Finish the builder and generate the bindings.
             .generate()
