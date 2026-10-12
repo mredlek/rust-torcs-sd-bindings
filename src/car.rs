@@ -20,6 +20,23 @@ bitflags! {
     }
 }
 
+bitflags! {
+    #[derive(Clone, Copy, Default, Eq, PartialEq)]
+    pub struct CarState : u32
+    {
+        const FINISH = crate::ffi::RM_CAR_STATE_FINISH;
+        const PIT = crate::ffi::RM_CAR_STATE_PIT;
+        const DNF = crate::ffi::RM_CAR_STATE_DNF;
+        const PULLUP = crate::ffi::RM_CAR_STATE_PULLUP;
+        const PULLSIDE = crate::ffi::RM_CAR_STATE_PULLSIDE;
+        const PULLDN = crate::ffi::RM_CAR_STATE_PULLDN;
+        const BROKEN = crate::ffi::RM_CAR_STATE_BROKEN;
+        const OUTOFGAS = crate::ffi::RM_CAR_STATE_OUTOFGAS;
+        const ELIMINATED = crate::ffi::RM_CAR_STATE_ELIMINATED;
+        const SIMU_NO_MOVE = crate::ffi::RM_CAR_STATE_SIMU_NO_MOVE;
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct MsgColor {
     red: f32,
@@ -97,7 +114,7 @@ pub struct CCar<'track: 'this, 'this>(
 );
 
 impl<'track: 'this, 'this> CCar<'track, 'this> {
-    unsafe fn from(f: *const crate::ffi::tCarElt) -> Self {
+    pub unsafe fn from(f: *const crate::ffi::tCarElt) -> Self {
         CCar(f, PhantomData, PhantomData)
     }
 }

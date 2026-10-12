@@ -1,8 +1,8 @@
 use bumpalo::Bump;
 
 use torcs_sd_bindings::{
-    car::CarControl,
-    robot::{CCar, CCarSettings, CSituation, CTrack, PitCmdCallbackResult, Robot},
+    car::{CCar, CarControl},
+    robot::{CCarSettings, CSituation, CTrack, PitCmdCallbackResult, Robot},
 };
 
 #[allow(dead_code)]

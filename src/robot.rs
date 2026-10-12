@@ -6,33 +6,13 @@ use std::sync::Mutex;
 
 use bumpalo::Bump;
 
-use crate::car::CarControl;
+use crate::car::{CCar, CarControl};
 use crate::string::IntoTorcsOwned;
 
 pub struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,
     free_driver: Option<RobotModuleDriverBuilder>,
 }
-
-/*trait BumpExt {
-    fn allocate_cstring(&self, input: String, encoding: &'static Encoding) -> *mut i8;
-}
-
-impl BumpExt for Bump {
-    fn allocate_cstring(&self, input: String, encoding: &'static Encoding) -> *mut i8 {
-        let bytes = encoding.encode(input.as_str()).0;
-        let bytes = bytes.as_ref();
-        let layout = Layout::array::<u8>(bytes.len() + 1).expect("u8 has a valid layout");
-        let dst = self.alloc_layout(layout);
-
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst.as_ptr(), bytes.len());
-            std::ptr::write(dst.as_ptr().offset(bytes.len() as isize), 0u8);
-        }
-        dst.as_ptr() as *mut i8
-    }
-}
-*/
 
 impl RobotModuleBuilder {
     pub fn into_modinfo<'module>(
@@ -237,7 +217,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
             CTrack(track, PhantomData, PhantomData),
-            CCar(car_handle, PhantomData, PhantomData),
+            unsafe { CCar::from(car_handle) },
             CSituation(s, PhantomData),
             track_arena,
         );
@@ -267,7 +247,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            CCar(car, PhantomData, PhantomData),
+            unsafe { CCar::from(car) },
             CSituation(s, PhantomData),
             race_arena,
         );
@@ -293,7 +273,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            CCar(car, PhantomData, PhantomData),
+            unsafe { CCar::from(car) },
             CSituation(s, PhantomData),
         );
     }
@@ -317,7 +297,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            CCar(car, PhantomData, PhantomData),
+            unsafe { CCar::from(car) },
             CSituation(s, PhantomData),
         );
         (&mut unsafe { *car }).ctrl = drivecmd.into();
@@ -353,7 +333,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            CCar(car, PhantomData, PhantomData),
+            unsafe { CCar::from(car) },
             CSituation(s, PhantomData),
         );
         callback_result.into_torcs_pitcmd_result()
@@ -405,11 +385,6 @@ impl RobotModuleBuilder {
 pub struct CSituation<'module: 'track, 'track: 'this, 'this>(
     #[allow(dead_code)] *const crate::ffi::tSituation,
     PhantomData<(&'this (), &'module (), &'track ())>,
-);
-pub struct CCar<'track: 'this, 'this>(
-    #[allow(dead_code)] *const crate::ffi::tCarElt,
-    PhantomData<&'track ()>,
-    PhantomData<&'this ()>,
 );
 pub struct CTrack<'track: 'this, 'this>(
     #[allow(dead_code)] *const crate::ffi::tTrack,
