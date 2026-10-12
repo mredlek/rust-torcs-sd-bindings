@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ffi::CString;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::os::raw::{c_int, c_void};
@@ -8,6 +7,7 @@ use std::sync::Mutex;
 use bumpalo::Bump;
 
 use crate::car::CarControl;
+use crate::string::IntoTorcsOwned;
 
 pub struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,
@@ -64,12 +64,8 @@ impl RobotModuleDriverBuilder {
         fct_init: crate::ffi::tfModPrivInit,
     ) -> crate::ffi::tModInfo {
         crate::ffi::tModInfo {
-            name: unsafe {
-                libc::strdup(CString::new(self.name).expect("String to CString").as_ptr())
-            },
-            desc: unsafe {
-                libc::strdup(CString::new(self.desc).expect("String to CString").as_ptr())
-            },
+            name: self.name.into_torcs_owned(),
+            desc: self.desc.into_torcs_owned(),
             fctInit: fct_init,
             gfId: crate::ffi::ROB_IDENT,
             index: index,

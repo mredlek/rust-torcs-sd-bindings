@@ -1,3 +1,6 @@
+use std::{ffi::CStr, marker::PhantomData};
+
+use crate::prelude::*;
 use bitflags::bitflags;
 
 bitflags! {
@@ -84,5 +87,200 @@ impl Into<crate::ffi::tCarCtrl> for CarControl {
             lightCmd: self.light_cmd.bits() as i32,
             brakeRepartitionCmd: self.brake_repetition_cmd as i32,
         }
+    }
+}
+
+pub struct CCar<'track: 'this, 'this>(
+    #[allow(dead_code)] *const crate::ffi::tCarElt,
+    PhantomData<&'track ()>,
+    PhantomData<&'this ()>,
+);
+
+impl<'track: 'this, 'this> CCar<'track, 'this> {
+    unsafe fn from(f: *const crate::ffi::tCarElt) -> Self {
+        CCar(f, PhantomData, PhantomData)
+    }
+}
+
+#[repr(i32)]
+#[derive(Copy, Clone, Eq, PartialEq)]
+pub enum DriverType {
+    Human = 1,
+    Robot = 2,
+}
+
+impl TryFrom<i32> for DriverType {
+    type Error = ();
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(DriverType::Human),
+            2 => Ok(DriverType::Robot),
+            _ => Err(()),
+        }
+    }
+}
+
+pub trait CarRef<'track, 'race> {
+    fn index<'this>(&'this self) -> i32;
+    fn location_world<'this>(&'this self) -> Point2<Length64>;
+    fn name<'this>(&'this self) -> &'track CStr;
+    fn teamname<'this>(&'this self) -> &'track CStr;
+    fn carname<'this>(&'this self) -> &'track CStr;
+    fn category<'this>(&'this self) -> &'track CStr;
+    fn race_number<'this>(&'this self) -> i32;
+    fn race_rank<'this>(&'this self) -> i32;
+    fn driver_type<'this>(&'this self) -> DriverType;
+    fn skill_level<'this>(&'this self) -> i32;
+    fn best_lap_time<'this>(&'this self) -> Time64;
+    fn commit_best_lap_time<'this>(&'this self) -> bool;
+    fn delta_best_lap_time<'this>(&'this self) -> Time64;
+    fn cur_lap_time<'this>(&'this self) -> Time64;
+    fn last_lap_time<'this>(&'this self) -> Time64;
+    fn cur_time<'this>(&'this self) -> Time64;
+    fn top_speed<'this>(&'this self) -> Velocity;
+    fn current_min_speed_for_lap<'this>(&'this self) -> Velocity;
+    fn laps<'this>(&'this self) -> i32;
+    fn nb_pit_stops<'this>(&'this self) -> i32;
+    fn remaining_laps<'this>(&'this self) -> i32;
+    fn pos<'this>(&'this self) -> i32;
+    fn time_behind_leader<'this>(&'this self) -> Time64;
+    fn laps_behind_leader<'this>(&'this self) -> i32;
+    fn time_behind_prev<'this>(&'this self) -> Time64;
+    fn time_before_next<'this>(&'this self) -> Time64;
+    fn dist_raced<'this>(&'this self) -> Length;
+    fn dist_from_start_line<'this>(&'this self) -> Length;
+    fn scheduled_event_time<'this>(&'this self) -> Time64;
+    fn penalty_time<'this>(&'this self) -> Time;
+}
+
+impl<'track: 'race, 'race: 'a, 'a> CarRef<'track, 'race> for CCar<'track, 'a> {
+    fn index<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.index
+    }
+
+    fn location_world<'this>(&'this self) -> Point2<Length64> {
+        point!(
+            Length64::new::<meter>(unsafe { *self.0 }.posX),
+            Length64::new::<meter>(unsafe { *self.0 }.posY),
+        )
+    }
+
+    fn name<'this>(&'this self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
+            (*self.0).info.name.as_slice()
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn teamname<'this>(&'this self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
+            (*self.0).info.teamname.as_slice()
+        }))
+        .expect("Null terminated string")
+    }
+    fn carname<'this>(&'this self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
+            (*self.0).info.carName.as_slice()
+        }))
+        .expect("Null terminated string")
+    }
+    fn category<'this>(&'this self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
+            (*self.0).info.category.as_slice()
+        }))
+        .expect("Null terminated string")
+    }
+    fn race_number<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.info.raceNumber
+    }
+    fn race_rank<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.info.startRank
+    }
+    fn driver_type<'this>(&'this self) -> DriverType {
+        DriverType::try_from(unsafe { *self.0 }.info.driverType).expect("driver_type out of range")
+    }
+    fn skill_level<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.info.skillLevel
+    }
+
+    fn best_lap_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.bestLapTime)
+    }
+
+    fn commit_best_lap_time<'this>(&'this self) -> bool {
+        unsafe { *self.0 }.race.commitBestLapTime
+    }
+
+    fn delta_best_lap_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.deltaBestLapTime)
+    }
+
+    fn cur_lap_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.curLapTime)
+    }
+
+    fn last_lap_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.lastLapTime)
+    }
+
+    fn cur_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.curTime)
+    }
+
+    fn top_speed<'this>(&'this self) -> Velocity {
+        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.topSpeed)
+    }
+
+    fn current_min_speed_for_lap<'this>(&'this self) -> Velocity {
+        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.currentMinSpeedForLap)
+    }
+
+    fn laps<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.race.laps
+    }
+
+    fn nb_pit_stops<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.race.nbPitStops
+    }
+
+    fn remaining_laps<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.race.remainingLaps
+    }
+
+    fn pos<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.race.pos
+    }
+
+    fn time_behind_leader<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindLeader)
+    }
+
+    fn laps_behind_leader<'this>(&'this self) -> i32 {
+        unsafe { *self.0 }.race.lapsBehindLeader
+    }
+
+    fn time_behind_prev<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindPrev)
+    }
+
+    fn time_before_next<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBeforeNext)
+    }
+
+    fn dist_raced<'this>(&'this self) -> Length {
+        Length::new::<meter>(unsafe { *self.0 }.race.distRaced)
+    }
+
+    fn dist_from_start_line<'this>(&'this self) -> Length {
+        Length::new::<meter>(unsafe { *self.0 }.race.distFromStartLine)
+    }
+
+    fn scheduled_event_time<'this>(&'this self) -> Time64 {
+        Time64::new::<second>(unsafe { *self.0 }.race.scheduledEventTime)
+    }
+
+    fn penalty_time<'this>(&'this self) -> Time {
+        Time::new::<second>(unsafe { *self.0 }.race.penaltyTime)
     }
 }
