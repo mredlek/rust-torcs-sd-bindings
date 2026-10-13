@@ -1,3 +1,196 @@
+use nalgebra::Point3;
+use uom::si::{f32::Acceleration, Units};
+
+use crate::prelude::*;
+
+#[derive(Copy, Clone)]
+struct CPosd(*const crate::ffi::tPosd);
+
+#[derive(Copy, Clone)]
+struct CDynPt(*const crate::ffi::tDynPt);
+
+#[derive(getset::CopyGetters)]
+pub struct EulerAngle {
+    #[getset(get_copy = "pub")]
+    roll: Angle,
+    #[getset(get_copy = "pub")]
+    pitch: Angle,
+    #[getset(get_copy = "pub")]
+    yaw: Angle,
+}
+
+pub trait Posd {
+    fn xyz(&self) -> (f32, f32, f32);
+    fn euler_angle(&self) -> (f32, f32, f32);
+    fn rotation(&self) -> Rotation3;
+}
+
+pub trait DynPt {
+    fn point(&self) -> Point3<Length>;
+    fn euler_angle(&self) -> EulerAngle;
+    fn rotation(&self) -> Rotation3 {
+        self.euler_angle().into()
+    }
+    fn velocity(&self) -> Vector3<Velocity>;
+    fn velocity_euler_angle(&self) -> EulerAngle;
+    fn velocity_rotation(&self) -> Rotation3 {
+        self.velocity_euler_angle().into()
+    }
+    fn acceleration(&self) -> Vector3<Acceleration>;
+    fn acceleration_euler_angle(&self) -> EulerAngle;
+    fn acceleration_rotation(&self) -> Rotation3 {
+        self.acceleration_euler_angle().into()
+    }
+}
+
+impl Posd for CPosd {
+    fn xyz(&self) -> (f32, f32, f32) {
+        let p = unsafe { *self.0 };
+        (p.x, p.y, p.z)
+    }
+    fn euler_angle(&self) -> (f32, f32, f32) {
+        let p = unsafe { *self.0 };
+        (p.ax, p.ay, p.az)
+    }
+    fn rotation(&self) -> Rotation3 {
+        let p = unsafe { *self.0 };
+        Rotation3::from_euler_angles(p.ax, p.ay, p.az)
+    }
+}
+
+impl Posd for crate::ffi::tPosd {
+    fn xyz(&self) -> (f32, f32, f32) {
+        (self.x, self.y, self.z)
+    }
+
+    fn euler_angle(&self) -> (f32, f32, f32) {
+        (self.ax, self.ay, self.az)
+    }
+
+    fn rotation(&self) -> Rotation3 {
+        Rotation3::from_euler_angles(self.ax, self.ay, self.az)
+    }
+}
+
+impl CDynPt {
+    fn pos(&self) -> crate::ffi::tPosd {
+        unsafe { *self.0 }.pos
+    }
+    fn vel(&self) -> crate::ffi::tPosd {
+        unsafe { *self.0 }.vel
+    }
+    fn acc(&self) -> crate::ffi::tPosd {
+        unsafe { *self.0 }.acc
+    }
+}
+
+impl DynPt for crate::ffi::tDynPt {
+    fn point(&self) -> Point3<Length> {
+        let (x, y, z) = self.pos.xyz();
+        Point3::<Length>::new(
+            Length::new::<meter>(x),
+            Length::new::<meter>(y),
+            Length::new::<meter>(z),
+        )
+    }
+    fn euler_angle(&self) -> EulerAngle {
+        self.pos.euler_angle().into()
+    }
+    fn velocity(&self) -> Vector3<Velocity> {
+        let (x, y, z) = self.vel.xyz();
+        Vector3::<Velocity>::new(
+            Velocity::new::<meter_per_second>(x),
+            Velocity::new::<meter_per_second>(y),
+            Velocity::new::<meter_per_second>(z),
+        )
+    }
+    fn velocity_euler_angle(&self) -> EulerAngle {
+        self.vel.into()
+    }
+    fn acceleration(&self) -> Vector3<Acceleration> {
+        let (x, y, z) = self.acc.xyz();
+        Vector3::<_>::new(
+            Acceleration::new::<meter_per_second_squared>(x),
+            Acceleration::new::<meter_per_second_squared>(y),
+            Acceleration::new::<meter_per_second_squared>(z),
+        )
+    }
+    fn acceleration_euler_angle(&self) -> EulerAngle {
+        self.acc.into()
+    }
+}
+
+impl DynPt for CDynPt {
+    fn point(&self) -> Point3<Length> {
+        let (x, y, z) = self.pos().xyz();
+        Point3::<Length>::new(
+            Length::new::<meter>(x),
+            Length::new::<meter>(y),
+            Length::new::<meter>(z),
+        )
+    }
+    fn euler_angle(&self) -> EulerAngle {
+        self.pos().euler_angle().into()
+    }
+    fn velocity(&self) -> Vector3<Velocity> {
+        let (x, y, z) = self.vel().xyz();
+        Vector3::<Velocity>::new(
+            Velocity::new::<meter_per_second>(x),
+            Velocity::new::<meter_per_second>(y),
+            Velocity::new::<meter_per_second>(z),
+        )
+    }
+    fn velocity_euler_angle(&self) -> EulerAngle {
+        self.vel().into()
+    }
+    fn acceleration(&self) -> Vector3<Acceleration> {
+        let (x, y, z) = self.acc().xyz();
+        Vector3::<_>::new(
+            Acceleration::new::<meter_per_second_squared>(x),
+            Acceleration::new::<meter_per_second_squared>(y),
+            Acceleration::new::<meter_per_second_squared>(z),
+        )
+    }
+    fn acceleration_euler_angle(&self) -> EulerAngle {
+        self.acc().into()
+    }
+}
+
+impl From<(f32, f32, f32)> for EulerAngle {
+    fn from((roll, pitch, yaw): (f32, f32, f32)) -> Self {
+        EulerAngle {
+            roll: Angle::new::<radian>(roll),
+            pitch: Angle::new::<radian>(pitch),
+            yaw: Angle::new::<radian>(yaw),
+        }
+    }
+}
+impl From<crate::ffi::tPosd> for EulerAngle {
+    fn from(value: crate::ffi::tPosd) -> Self {
+        EulerAngle {
+            roll: Angle::new::<radian>(value.ax),
+            pitch: Angle::new::<radian>(value.ay),
+            yaw: Angle::new::<radian>(value.az),
+        }
+    }
+}
+impl From<CPosd> for EulerAngle {
+    fn from(value: CPosd) -> Self {
+        let value = unsafe { *value.0 };
+        EulerAngle {
+            roll: Angle::new::<radian>(value.ax),
+            pitch: Angle::new::<radian>(value.ay),
+            yaw: Angle::new::<radian>(value.az),
+        }
+    }
+}
+impl Into<Rotation3> for EulerAngle {
+    fn into(self) -> Rotation3 {
+        Rotation3::from_euler_angles(self.roll.value, self.pitch.value, self.yaw.value)
+    }
+}
+
+/*
 pub trait TgfList {
     type Entry: AsRef<TgfLink<Self::Entry>> + AsMut<TgfLink<Self::Entry>>;
     fn to_head(&self) -> &TgfHead<Self::Entry>;
@@ -230,7 +423,7 @@ impl<'iter, T: TgfList> std::iter::DoubleEndedIterator for CListIter<'iter, T> {
                 }
             },
             CListIter::End(head) => {
-                let res = 
+                let res =
             }
         }
     }
@@ -299,4 +492,4 @@ impl<T> TgfLink<T>
         unsafe { &*current_ptr }
     }
 }
-
+*/

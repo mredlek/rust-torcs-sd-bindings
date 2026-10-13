@@ -33,7 +33,7 @@ fn main() {
             .header("c_include/torcs/robot.h")
             .header("c_include/torcs/raceman.h")
             //.blocklist_file(".*/c_include/torcs/car.h")
-            .allowlist_file(".*/c_include/torcs/.*.h")
+            .allowlist_file("(.*/|)c_include/torcs/.*.h")
             .opaque_type("std::*")
             // Tell cargo to invalidate the built crate whenever any of the
             // included header files changed.

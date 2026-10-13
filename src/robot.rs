@@ -6,8 +6,9 @@ use std::sync::Mutex;
 
 use bumpalo::Bump;
 
-use crate::car::{CCar, CarControl};
-use crate::string::IntoTorcsOwned;
+use crate::c_api::car::{CCar, CarControl};
+use crate::c_api::robot::{CCarSettings, CSituation, CTrack, PitCmdCallbackResult};
+use crate::c_api::string::IntoTorcsOwned;
 
 pub struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,
@@ -216,16 +217,16 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
         let (track, carsettings) = <Rob as Robot>::new_track(
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            CTrack(track, PhantomData, PhantomData),
+            unsafe { CTrack::from(track) },
             unsafe { CCar::from(car_handle) },
-            CSituation(s, PhantomData),
+            unsafe { CSituation::from(s) },
             track_arena,
         );
         unsafe {
             std::ptr::write(
                 my_car_settings,
                 carsettings
-                    .map(|settings| settings.0 as *mut c_void)
+                    .map(|settings| settings.as_mut_ptr() as *mut _)
                     .unwrap_or(std::ptr::null_mut()),
             );
         }
@@ -248,7 +249,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
             unsafe { CCar::from(car) },
-            CSituation(s, PhantomData),
+            unsafe { CSituation::from(s) },
             race_arena,
         );
         self.race_data.insert(index, race_data);
@@ -274,7 +275,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
             unsafe { CCar::from(car) },
-            CSituation(s, PhantomData),
+            unsafe { CSituation::from(s) },
         );
     }
     fn drive<'this>(
@@ -298,7 +299,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
             unsafe { CCar::from(car) },
-            CSituation(s, PhantomData),
+            unsafe { CSituation::from(s) },
         );
         (&mut unsafe { *car }).ctrl = drivecmd.into();
     }
@@ -334,7 +335,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
             unsafe { CCar::from(car) },
-            CSituation(s, PhantomData),
+            unsafe { CSituation::from(s) },
         );
         callback_result.into_torcs_pitcmd_result()
     }
@@ -379,32 +380,6 @@ impl RobotModuleBuilder {
         self.free_driver = Some(RobotModuleDriverBuilder { name, desc });
 
         Ok(self)
-    }
-}
-
-pub struct CSituation<'module: 'track, 'track: 'this, 'this>(
-    #[allow(dead_code)] *const crate::ffi::tSituation,
-    PhantomData<(&'this (), &'module (), &'track ())>,
-);
-pub struct CTrack<'track: 'this, 'this>(
-    #[allow(dead_code)] *const crate::ffi::tTrack,
-    PhantomData<&'track ()>,
-    PhantomData<&'this ()>,
-);
-pub struct CCarSettings(*const c_void);
-
-#[derive(Clone, Eq, PartialEq, Debug, Copy)]
-pub enum PitCmdCallbackResult {
-    ReturnImmidiately,
-    ReturnInMenu,
-}
-
-impl PitCmdCallbackResult {
-    fn into_torcs_pitcmd_result(self) -> i32 {
-        match self {
-            PitCmdCallbackResult::ReturnImmidiately => crate::ffi::ROB_PIT_IM as i32,
-            PitCmdCallbackResult::ReturnInMenu => crate::ffi::ROB_PIT_MENU as i32,
-        }
     }
 }
 
@@ -568,49 +543,3 @@ macro_rules! robotmodule {
         }
     };
 }
-
-/*
-struct ModuleDriverData {
-    drivers: bumpalo::collections::Vec<DriverData>,
-}
-
-type MutCCarFile = *mut std::ffi::c_void;
-type RCarSetupFile = *const std::ffi::c_void;
-
-trait DriverModuleData<'module> {
-    type DriverTrack<'track>: DriverTrackData<'module, 'track>
-    where
-        'module: 'track,
-        Self: 'track;
-
-    fn init_track<'track>(
-        &'track mut self,
-        carXml: MutCCarFile,
-    ) -> (Self::DriverTrack<'track>, RCarSetupFile);
-}
-
-trait DriverTrackData<'module, 'track>
-where
-    'module: 'track,
-{
-    type Driver<'race>: DriverData<'module, 'track, 'race>
-    where
-        'module: 'track,
-        'track: 'race,
-        Self: 'race;
-
-    fn init_race<'race>(&'race mut self) -> Self::Driver<'race>;
-}
-
-struct DriveCommand {}
-struct PitCommand {}
-
-trait DriverData<'module, 'track, 'race>
-where
-    'module: 'track,
-    'track: 'race,
-{
-    fn drive(&self) -> DriveCommand;
-    fn pit(&self) -> PitCommand;
-}
-*/

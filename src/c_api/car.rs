@@ -1,5 +1,6 @@
 use std::{ffi::CStr, marker::PhantomData};
 
+use crate::c_api::tgf::{DynPt, Posd};
 use crate::prelude::*;
 use bitflags::bitflags;
 
@@ -169,6 +170,15 @@ pub trait CarRef<'track, 'race> {
     fn dist_from_start_line<'this>(&'this self) -> Length;
     fn scheduled_event_time<'this>(&'this self) -> Time64;
     fn penalty_time<'this>(&'this self) -> Time;
+
+    fn position_dyn(&self) -> Point3<Length>;
+    fn roll(&self) -> Angle;
+    fn pitch(&self) -> Angle;
+    fn yaw(&self) -> Angle;
+    fn yaw_rate(&self) -> Angle;
+    fn speed(&self) -> Vector3<Velocity>;
+    fn accel(&self) -> Vector3<Acceleration>;
+    fn speed_global(&self) -> Vector3<Velocity>;
 }
 
 impl<'track: 'race, 'race: 'a, 'a> CarRef<'track, 'race> for CCar<'track, 'a> {
@@ -299,5 +309,29 @@ impl<'track: 'race, 'race: 'a, 'a> CarRef<'track, 'race> for CCar<'track, 'a> {
 
     fn penalty_time<'this>(&'this self) -> Time {
         Time::new::<second>(unsafe { *self.0 }.race.penaltyTime)
+    }
+    fn position_dyn(&self) -> Point3<Length> {
+        unsafe { *self.0 }.pub_.DynGC.point()
+    }
+    fn roll(&self) -> Angle {
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().roll()
+    }
+    fn pitch(&self) -> Angle {
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().pitch()
+    }
+    fn yaw(&self) -> Angle {
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().yaw()
+    }
+    fn yaw_rate(&self) -> Angle {
+        unsafe { *self.0 }.pub_.DynGC.velocity_euler_angle().yaw()
+    }
+    fn speed(&self) -> Vector3<Velocity> {
+        unsafe { *self.0 }.pub_.DynGC.velocity()
+    }
+    fn accel(&self) -> Vector3<Acceleration> {
+        unsafe { *self.0 }.pub_.DynGC.acceleration()
+    }
+    fn speed_global(&self) -> Vector3<Velocity> {
+        unsafe { *self.0 }.pub_.DynGCg.velocity()
     }
 }

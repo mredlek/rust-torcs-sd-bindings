@@ -1,5 +1,5 @@
 use crate::{
-    car::{CarRef, DriverType},
+    c_api::car::{CarRef, DriverType},
     prelude::*,
 };
 use bitflags::bitflags;
@@ -8,21 +8,21 @@ bitflags! {
     #[derive(Clone, Copy, Default, Eq, PartialEq)]
     pub struct RaceState : u32
     {
-        /*const RUNNING = crate::ffi::RM_RACE_RUNNING;
+        const RUNNING = crate::ffi::RM_RACE_RUNNING;
         const FINISHING = crate::ffi::RM_RACE_FINISHING;
         const ENDED = crate::ffi::RM_RACE_ENDED;
         const STARTING = crate::ffi::RM_RACE_STARTING;
         const PRESTART = crate::ffi::RM_RACE_PRESTART;
-        const PAUSED = crate::ffi::RM_RACE_PAUSED;*/
+        const PAUSED = crate::ffi::RM_RACE_PAUSED;
     }
 }
 bitflags! {
     #[derive(Clone, Copy, Default, Eq, PartialEq)]
     pub struct RaceType : u32
     {
-        /*const PRACTICE = crate::ffi::RM_TYPE_PRACTICE;
+        const PRACTICE = crate::ffi::RM_TYPE_PRACTICE;
         const QUALIF = crate::ffi::RM_TYPE_QUALIF;
-        const RACE = crate::ffi::RM_TYPE_RACE;*/
+        const RACE = crate::ffi::RM_TYPE_RACE;
     }
 }
 
