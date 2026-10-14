@@ -1,13 +1,24 @@
+use derive_more::From;
 use nalgebra::Point3;
 use uom::si::{f32::Acceleration, Units};
 
 use crate::prelude::*;
 
-#[derive(Copy, Clone)]
-struct CPosd(*const crate::ffi::tPosd);
+#[derive(Copy, Clone, From)]
+#[from(&'this crate::ffi::t3Dd)]
+struct Ct3Dd<'this>(&'this crate::ffi::t3Dd);
 
-#[derive(Copy, Clone)]
-struct CDynPt(*const crate::ffi::tDynPt);
+#[derive(Copy, Clone, From)]
+struct Ct3Df<'this>(&'this crate::ffi::t3Df);
+
+#[derive(Copy, Clone, From)]
+struct Ct3Di<'this>(&'this crate::ffi::t3Di);
+
+#[derive(Copy, Clone, From)]
+struct CPosd<'this>(&'this crate::ffi::tPosd);
+
+#[derive(Copy, Clone, From)]
+struct CDynPt<'this>(&'this crate::ffi::tDynPt);
 
 #[derive(getset::CopyGetters)]
 pub struct EulerAngle {
@@ -43,18 +54,22 @@ pub trait DynPt {
     }
 }
 
-impl Posd for CPosd {
+pub trait Pt3D<T>
+where
+    T: std::fmt::Debug + nalgebra::Scalar,
+{
+    fn point(&self) -> Point3<T>;
+}
+
+impl<'this> Posd for CPosd<'this> {
     fn xyz(&self) -> (f32, f32, f32) {
-        let p = unsafe { *self.0 };
-        (p.x, p.y, p.z)
+        (self.0.x, self.0.y, self.0.z)
     }
     fn euler_angle(&self) -> (f32, f32, f32) {
-        let p = unsafe { *self.0 };
-        (p.ax, p.ay, p.az)
+        (self.0.ax, self.0.ay, self.0.az)
     }
     fn rotation(&self) -> Rotation3 {
-        let p = unsafe { *self.0 };
-        Rotation3::from_euler_angles(p.ax, p.ay, p.az)
+        Rotation3::from_euler_angles(self.0.ax, self.0.ay, self.0.az)
     }
 }
 
@@ -69,18 +84,6 @@ impl Posd for crate::ffi::tPosd {
 
     fn rotation(&self) -> Rotation3 {
         Rotation3::from_euler_angles(self.ax, self.ay, self.az)
-    }
-}
-
-impl CDynPt {
-    fn pos(&self) -> crate::ffi::tPosd {
-        unsafe { *self.0 }.pos
-    }
-    fn vel(&self) -> crate::ffi::tPosd {
-        unsafe { *self.0 }.vel
-    }
-    fn acc(&self) -> crate::ffi::tPosd {
-        unsafe { *self.0 }.acc
     }
 }
 
@@ -120,39 +123,24 @@ impl DynPt for crate::ffi::tDynPt {
     }
 }
 
-impl DynPt for CDynPt {
+impl<'this> DynPt for CDynPt<'this> {
     fn point(&self) -> Point3<Length> {
-        let (x, y, z) = self.pos().xyz();
-        Point3::<Length>::new(
-            Length::new::<meter>(x),
-            Length::new::<meter>(y),
-            Length::new::<meter>(z),
-        )
+        self.0.point()
     }
     fn euler_angle(&self) -> EulerAngle {
-        self.pos().euler_angle().into()
+        self.0.euler_angle()
     }
     fn velocity(&self) -> Vector3<Velocity> {
-        let (x, y, z) = self.vel().xyz();
-        Vector3::<Velocity>::new(
-            Velocity::new::<meter_per_second>(x),
-            Velocity::new::<meter_per_second>(y),
-            Velocity::new::<meter_per_second>(z),
-        )
+        self.0.velocity()
     }
     fn velocity_euler_angle(&self) -> EulerAngle {
-        self.vel().into()
+        self.0.velocity_euler_angle()
     }
     fn acceleration(&self) -> Vector3<Acceleration> {
-        let (x, y, z) = self.acc().xyz();
-        Vector3::<_>::new(
-            Acceleration::new::<meter_per_second_squared>(x),
-            Acceleration::new::<meter_per_second_squared>(y),
-            Acceleration::new::<meter_per_second_squared>(z),
-        )
+        self.0.acceleration()
     }
     fn acceleration_euler_angle(&self) -> EulerAngle {
-        self.acc().into()
+        self.0.acceleration_euler_angle()
     }
 }
 
@@ -174,9 +162,9 @@ impl From<crate::ffi::tPosd> for EulerAngle {
         }
     }
 }
-impl From<CPosd> for EulerAngle {
+impl<'this> From<CPosd<'this>> for EulerAngle {
     fn from(value: CPosd) -> Self {
-        let value = unsafe { *value.0 };
+        let value = value.0;
         EulerAngle {
             roll: Angle::new::<radian>(value.ax),
             pitch: Angle::new::<radian>(value.ay),
@@ -187,6 +175,25 @@ impl From<CPosd> for EulerAngle {
 impl Into<Rotation3> for EulerAngle {
     fn into(self) -> Rotation3 {
         Rotation3::from_euler_angles(self.roll.value, self.pitch.value, self.yaw.value)
+    }
+}
+
+impl Pt3D<Length> for crate::ffi::t3Df {
+    fn point(&self) -> Point3<Length> {
+        Point3::new(
+            Length::new::<meter>(self.x),
+            Length::new::<meter>(self.y),
+            Length::new::<meter>(self.z),
+        )
+    }
+}
+impl Pt3D<Length> for crate::ffi::t3Dd {
+    fn point(&self) -> Point3<Length> {
+        Point3::new(
+            Length::new::<meter>(self.x),
+            Length::new::<meter>(self.y),
+            Length::new::<meter>(self.z),
+        )
     }
 }
 

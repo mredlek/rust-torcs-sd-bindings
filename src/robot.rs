@@ -173,15 +173,15 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
     RobotModuleInstanceData<'module, 'track, 'race, Rob>
 {
     fn module_arena(&self) -> &'module Bump {
-        unsafe { std::mem::transmute_copy(&self.module_arena) }
+        unsafe { std::mem::transmute(&self.module_arena) }
     }
 
     fn track_arena(&self) -> &'module Bump {
-        unsafe { std::mem::transmute_copy(&self.track_arena) }
+        unsafe { std::mem::transmute(&self.track_arena) }
     }
 
     fn race_arena(&self) -> &'module Bump {
-        unsafe { std::mem::transmute_copy(&self.race_arena) }
+        unsafe { std::mem::transmute(&self.race_arena) }
     }
 
     fn clear_race(&mut self) {
