@@ -108,15 +108,14 @@ impl Into<crate::ffi::tCarCtrl> for CarControl {
     }
 }
 
-pub struct CCar<'track: 'this, 'this>(
-    #[allow(dead_code)] *const crate::ffi::tCarElt,
-    PhantomData<&'track ()>,
-    PhantomData<&'this ()>,
-);
+pub struct CCar<'track: 'this, 'this>(&'this crate::ffi::tCarElt, PhantomData<&'track ()>);
 
 impl<'track: 'this, 'this> CCar<'track, 'this> {
-    pub unsafe fn from(f: *const crate::ffi::tCarElt) -> Self {
-        CCar(f, PhantomData, PhantomData)
+    pub unsafe fn from(f: &'this crate::ffi::tCarElt) -> Self {
+        CCar(f, PhantomData)
+    }
+    pub unsafe fn from_ptr(f: *const crate::ffi::tCarElt) -> Self {
+        CCar(unsafe { &*f }, PhantomData)
     }
 }
 
@@ -140,36 +139,36 @@ impl TryFrom<i32> for DriverType {
 }
 
 pub trait CarRef<'track, 'race> {
-    fn index<'this>(&'this self) -> i32;
-    fn location_world<'this>(&'this self) -> Point2<Length64>;
-    fn name<'this>(&'this self) -> &'track CStr;
-    fn teamname<'this>(&'this self) -> &'track CStr;
-    fn carname<'this>(&'this self) -> &'track CStr;
-    fn category<'this>(&'this self) -> &'track CStr;
-    fn race_number<'this>(&'this self) -> i32;
-    fn race_rank<'this>(&'this self) -> i32;
-    fn driver_type<'this>(&'this self) -> DriverType;
-    fn skill_level<'this>(&'this self) -> i32;
-    fn best_lap_time<'this>(&'this self) -> Time64;
-    fn commit_best_lap_time<'this>(&'this self) -> bool;
-    fn delta_best_lap_time<'this>(&'this self) -> Time64;
-    fn cur_lap_time<'this>(&'this self) -> Time64;
-    fn last_lap_time<'this>(&'this self) -> Time64;
-    fn cur_time<'this>(&'this self) -> Time64;
-    fn top_speed<'this>(&'this self) -> Velocity;
-    fn current_min_speed_for_lap<'this>(&'this self) -> Velocity;
-    fn laps<'this>(&'this self) -> i32;
-    fn nb_pit_stops<'this>(&'this self) -> i32;
-    fn remaining_laps<'this>(&'this self) -> i32;
-    fn pos<'this>(&'this self) -> i32;
-    fn time_behind_leader<'this>(&'this self) -> Time64;
-    fn laps_behind_leader<'this>(&'this self) -> i32;
-    fn time_behind_prev<'this>(&'this self) -> Time64;
-    fn time_before_next<'this>(&'this self) -> Time64;
-    fn dist_raced<'this>(&'this self) -> Length;
-    fn dist_from_start_line<'this>(&'this self) -> Length;
-    fn scheduled_event_time<'this>(&'this self) -> Time64;
-    fn penalty_time<'this>(&'this self) -> Time;
+    fn index(&self) -> i32;
+    fn location_world(&self) -> Point2<Length64>;
+    fn name(&self) -> &'track CStr;
+    fn teamname(&self) -> &'track CStr;
+    fn carname(&self) -> &'track CStr;
+    fn category(&self) -> &'track CStr;
+    fn race_number(&self) -> i32;
+    fn race_rank(&self) -> i32;
+    fn driver_type(&self) -> DriverType;
+    fn skill_level(&self) -> i32;
+    fn best_lap_time(&self) -> Time64;
+    fn commit_best_lap_time(&self) -> bool;
+    fn delta_best_lap_time(&self) -> Time64;
+    fn cur_lap_time(&self) -> Time64;
+    fn last_lap_time(&self) -> Time64;
+    fn cur_time(&self) -> Time64;
+    fn top_speed(&self) -> Velocity;
+    fn current_min_speed_for_lap(&self) -> Velocity;
+    fn laps(&self) -> i32;
+    fn nb_pit_stops(&self) -> i32;
+    fn remaining_laps(&self) -> i32;
+    fn pos(&self) -> i32;
+    fn time_behind_leader(&self) -> Time64;
+    fn laps_behind_leader(&self) -> i32;
+    fn time_behind_prev(&self) -> Time64;
+    fn time_before_next(&self) -> Time64;
+    fn dist_raced(&self) -> Length;
+    fn dist_from_start_line(&self) -> Length;
+    fn scheduled_event_time(&self) -> Time64;
+    fn penalty_time(&self) -> Time;
 
     fn position_dyn(&self) -> Point3<Length>;
     fn roll(&self) -> Angle;
@@ -181,157 +180,159 @@ pub trait CarRef<'track, 'race> {
     fn speed_global(&self) -> Vector3<Velocity>;
 }
 
-impl<'track: 'race, 'race: 'a, 'a> CarRef<'track, 'race> for CCar<'track, 'a> {
-    fn index<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.index
+impl<'track: 'race, 'race: 'this, 'this> CarRef<'track, 'race> for CCar<'track, 'this> {
+    fn index(&self) -> i32 {
+        self.0.index
     }
 
-    fn location_world<'this>(&'this self) -> Point2<Length64> {
+    fn location_world(&self) -> Point2<Length64> {
         point!(
-            Length64::new::<meter>(unsafe { *self.0 }.posX),
-            Length64::new::<meter>(unsafe { *self.0 }.posY),
+            Length64::new::<meter>(self.0.posX),
+            Length64::new::<meter>(self.0.posY),
         )
     }
 
-    fn name<'this>(&'this self) -> &'track CStr {
-        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
-            (*self.0).info.name.as_slice()
+    fn name(&self) -> &'track CStr {
+        unsafe {
+            std::mem::transmute(
+                CStr::from_bytes_with_nul(bytemuck::cast_slice(self.0.info.name.as_slice()))
+                    .expect("Null terminated string"),
+            )
+        }
+    }
+
+    fn teamname(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>(self.0.info.teamname.as_slice())
         }))
         .expect("Null terminated string")
     }
-
-    fn teamname<'this>(&'this self) -> &'track CStr {
-        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
-            (*self.0).info.teamname.as_slice()
+    fn carname(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>(self.0.info.carName.as_slice())
         }))
         .expect("Null terminated string")
     }
-    fn carname<'this>(&'this self) -> &'track CStr {
-        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
-            (*self.0).info.carName.as_slice()
+    fn category(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>(self.0.info.category.as_slice())
         }))
         .expect("Null terminated string")
     }
-    fn category<'this>(&'this self) -> &'track CStr {
-        CStr::from_bytes_with_nul(bytemuck::cast_slice(unsafe {
-            (*self.0).info.category.as_slice()
-        }))
-        .expect("Null terminated string")
+    fn race_number(&self) -> i32 {
+        self.0.info.raceNumber
     }
-    fn race_number<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.info.raceNumber
+    fn race_rank(&self) -> i32 {
+        self.0.info.startRank
     }
-    fn race_rank<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.info.startRank
+    fn driver_type(&self) -> DriverType {
+        DriverType::try_from(self.0.info.driverType).expect("driver_type out of range")
     }
-    fn driver_type<'this>(&'this self) -> DriverType {
-        DriverType::try_from(unsafe { *self.0 }.info.driverType).expect("driver_type out of range")
-    }
-    fn skill_level<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.info.skillLevel
+    fn skill_level(&self) -> i32 {
+        self.0.info.skillLevel
     }
 
-    fn best_lap_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.bestLapTime)
+    fn best_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.bestLapTime)
     }
 
-    fn commit_best_lap_time<'this>(&'this self) -> bool {
-        unsafe { *self.0 }.race.commitBestLapTime
+    fn commit_best_lap_time(&self) -> bool {
+        self.0.race.commitBestLapTime
     }
 
-    fn delta_best_lap_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.deltaBestLapTime)
+    fn delta_best_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.deltaBestLapTime)
     }
 
-    fn cur_lap_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.curLapTime)
+    fn cur_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.curLapTime)
     }
 
-    fn last_lap_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.lastLapTime)
+    fn last_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.lastLapTime)
     }
 
-    fn cur_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.curTime)
+    fn cur_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.curTime)
     }
 
-    fn top_speed<'this>(&'this self) -> Velocity {
-        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.topSpeed)
+    fn top_speed(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.race.topSpeed)
     }
 
-    fn current_min_speed_for_lap<'this>(&'this self) -> Velocity {
-        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.currentMinSpeedForLap)
+    fn current_min_speed_for_lap(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.race.currentMinSpeedForLap)
     }
 
-    fn laps<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.race.laps
+    fn laps(&self) -> i32 {
+        self.0.race.laps
     }
 
-    fn nb_pit_stops<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.race.nbPitStops
+    fn nb_pit_stops(&self) -> i32 {
+        self.0.race.nbPitStops
     }
 
-    fn remaining_laps<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.race.remainingLaps
+    fn remaining_laps(&self) -> i32 {
+        self.0.race.remainingLaps
     }
 
-    fn pos<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.race.pos
+    fn pos(&self) -> i32 {
+        self.0.race.pos
     }
 
-    fn time_behind_leader<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindLeader)
+    fn time_behind_leader(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.timeBehindLeader)
     }
 
-    fn laps_behind_leader<'this>(&'this self) -> i32 {
-        unsafe { *self.0 }.race.lapsBehindLeader
+    fn laps_behind_leader(&self) -> i32 {
+        self.0.race.lapsBehindLeader
     }
 
-    fn time_behind_prev<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindPrev)
+    fn time_behind_prev(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.timeBehindPrev)
     }
 
-    fn time_before_next<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBeforeNext)
+    fn time_before_next(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.timeBeforeNext)
     }
 
-    fn dist_raced<'this>(&'this self) -> Length {
-        Length::new::<meter>(unsafe { *self.0 }.race.distRaced)
+    fn dist_raced(&self) -> Length {
+        Length::new::<meter>(self.0.race.distRaced)
     }
 
-    fn dist_from_start_line<'this>(&'this self) -> Length {
-        Length::new::<meter>(unsafe { *self.0 }.race.distFromStartLine)
+    fn dist_from_start_line(&self) -> Length {
+        Length::new::<meter>(self.0.race.distFromStartLine)
     }
 
-    fn scheduled_event_time<'this>(&'this self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.scheduledEventTime)
+    fn scheduled_event_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.race.scheduledEventTime)
     }
 
-    fn penalty_time<'this>(&'this self) -> Time {
-        Time::new::<second>(unsafe { *self.0 }.race.penaltyTime)
+    fn penalty_time(&self) -> Time {
+        Time::new::<second>(self.0.race.penaltyTime)
     }
     fn position_dyn(&self) -> Point3<Length> {
-        unsafe { *self.0 }.pub_.DynGC.point()
+        self.0.pub_.DynGC.point()
     }
     fn roll(&self) -> Angle {
-        unsafe { *self.0 }.pub_.DynGC.euler_angle().roll()
+        self.0.pub_.DynGC.euler_angle().roll()
     }
     fn pitch(&self) -> Angle {
-        unsafe { *self.0 }.pub_.DynGC.euler_angle().pitch()
+        self.0.pub_.DynGC.euler_angle().pitch()
     }
     fn yaw(&self) -> Angle {
-        unsafe { *self.0 }.pub_.DynGC.euler_angle().yaw()
+        self.0.pub_.DynGC.euler_angle().yaw()
     }
     fn yaw_rate(&self) -> Angle {
-        unsafe { *self.0 }.pub_.DynGC.velocity_euler_angle().yaw()
+        self.0.pub_.DynGC.velocity_euler_angle().yaw()
     }
     fn speed(&self) -> Vector3<Velocity> {
-        unsafe { *self.0 }.pub_.DynGC.velocity()
+        self.0.pub_.DynGC.velocity()
     }
     fn accel(&self) -> Vector3<Acceleration> {
-        unsafe { *self.0 }.pub_.DynGC.acceleration()
+        self.0.pub_.DynGC.acceleration()
     }
     fn speed_global(&self) -> Vector3<Velocity> {
-        unsafe { *self.0 }.pub_.DynGCg.velocity()
+        self.0.pub_.DynGCg.velocity()
     }
 }

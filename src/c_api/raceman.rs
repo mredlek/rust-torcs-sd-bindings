@@ -1,5 +1,7 @@
+use std::marker::PhantomData;
+
 use crate::{
-    c_api::car::{CarRef, DriverType},
+    c_api::car::{CCar, CarRef, DriverType},
     prelude::*,
 };
 use bitflags::bitflags;
@@ -26,17 +28,85 @@ bitflags! {
     }
 }
 
-pub trait SituationRef<'track: 'race, 'race> {
-    fn ncars<'this>(&'this self) -> i32;
-    fn tot_laps<'this>(&'this self) -> i32;
-    fn race_state<'this>(&'this self) -> RaceState;
-    fn race_type<'this>(&'this self) -> RaceType;
-    fn max_dammage<'this>(&'this self) -> i32;
-    fn fps<'this>(&'this self) -> i32;
+pub(crate) struct CSituation<'track: 'race, 'race: 'this, 'this>(
+    &'this crate::ffi::tSituation,
+    PhantomData<(&'track (), &'race ())>,
+);
 
-    fn delta_time<'this>(&'this self) -> Time64;
-    fn current_time<'this>(&'this self) -> Time64;
-    fn number_of_players<'this>(&'this self) -> usize;
-    fn car<'this>(&self, index: usize) -> impl CarRef<'track, 'race>;
-    fn drive_delta_time<'this>(&'this self, driver_type: DriverType) -> Time64;
+pub trait RaceAdmInfo {
+    fn ncars(&self) -> i32;
+    fn tot_laps(&self) -> i32;
+    fn race_state(&self) -> RaceState;
+    fn race_type(&self) -> RaceType;
+    fn max_dammage(&self) -> i32;
+    fn fps(&self) -> u64;
+}
+
+pub trait Situation<'track: 'race, 'race> {
+    fn race_info(&self) -> impl RaceAdmInfo;
+    fn delta_time(&self) -> Time64;
+    fn current_time(&self) -> Time64;
+    fn number_of_players(&self) -> i32;
+    fn car(&self, index: usize) -> impl CarRef<'track, 'race>;
+    fn drive_delta_time(&self, driver_type: DriverType) -> Time64;
+}
+
+impl<'race> RaceAdmInfo for crate::ffi::tRaceAdmInfo {
+    fn ncars(&self) -> i32 {
+        self.ncars
+    }
+
+    fn tot_laps(&self) -> i32 {
+        self.totLaps
+    }
+
+    fn race_state(&self) -> RaceState {
+        RaceState::from_bits_truncate(self.state as u32)
+    }
+
+    fn race_type(&self) -> RaceType {
+        RaceType::from_bits_truncate(self.type_ as u32)
+    }
+
+    fn max_dammage(&self) -> i32 {
+        self.maxDammage
+    }
+
+    fn fps(&self) -> u64 {
+        self.fps
+    }
+}
+
+impl<'track: 'race, 'race: 'this, 'this> Situation<'track, 'race>
+    for CSituation<'track, 'race, 'this>
+{
+    fn race_info(&self) -> impl RaceAdmInfo {
+        self.0.raceInfo
+    }
+
+    fn delta_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.deltaTime)
+    }
+
+    fn current_time(&self) -> Time64 {
+        Time64::new::<second>(self.0.currentTime)
+    }
+
+    fn number_of_players(&self) -> i32 {
+        self.0.nbPlayers
+    }
+
+    fn car(&self, index: usize) -> impl CarRef<'track, 'race> {
+        unsafe { CCar::from_ptr(*self.0.cars.offset(index as isize)) }
+    }
+
+    fn drive_delta_time(&self, driver_type: DriverType) -> Time64 {
+        Time64::new::<second>(self.0.driveDeltaTime[driver_type as i32 as usize])
+    }
+}
+
+impl<'track: 'race, 'race: 'this, 'this> CSituation<'track, 'race, 'this> {
+    pub(crate) unsafe fn from_ptr(ptr: *const crate::ffi::tSituation) -> Self {
+        CSituation(unsafe { &*ptr }, PhantomData)
+    }
 }

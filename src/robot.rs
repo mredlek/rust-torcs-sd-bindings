@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::os::raw::{c_int, c_void};
 use std::sync::Mutex;
@@ -7,7 +6,8 @@ use std::sync::Mutex;
 use bumpalo::Bump;
 
 use crate::c_api::car::{CCar, CarControl};
-use crate::c_api::robot::{CCarSettings, CSituation, CTrack, PitCmdCallbackResult};
+use crate::c_api::raceman::CSituation;
+use crate::c_api::robot::{CCarSettings, PitCmdCallbackResult};
 use crate::c_api::string::IntoTorcsOwned;
 
 pub struct RobotModuleBuilder {
@@ -217,9 +217,9 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
         let (track, carsettings) = <Rob as Robot>::new_track(
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CTrack::from(track) },
-            unsafe { CCar::from(car_handle) },
-            unsafe { CSituation::from(s) },
+            unsafe { CTrack::from_ptr(track) },
+            unsafe { CCar::from_ptr(car_handle) },
+            unsafe { CSituation::from_ptr(s) },
             track_arena,
         );
         unsafe {
@@ -248,8 +248,8 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from(car) },
-            unsafe { CSituation::from(s) },
+            unsafe { CCar::from_ptr(car) },
+            unsafe { CSituation::from_ptr(s) },
             race_arena,
         );
         self.race_data.insert(index, race_data);
@@ -274,8 +274,8 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from(car) },
-            unsafe { CSituation::from(s) },
+            unsafe { CCar::from_ptr(car) },
+            unsafe { CSituation::from_ptr(s) },
         );
     }
     fn drive<'this>(
@@ -298,8 +298,8 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from(car) },
-            unsafe { CSituation::from(s) },
+            unsafe { CCar::from_ptr(car) },
+            unsafe { CSituation::from_ptr(s) },
         );
         (&mut unsafe { *car }).ctrl = drivecmd.into();
     }
@@ -334,8 +334,8 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from(car) },
-            unsafe { CSituation::from(s) },
+            unsafe { CCar::from_ptr(car) },
+            unsafe { CSituation::from_ptr(s) },
         );
         callback_result.into_torcs_pitcmd_result()
     }

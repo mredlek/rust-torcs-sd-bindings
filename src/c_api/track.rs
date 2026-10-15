@@ -75,15 +75,15 @@ bitflags! {
 
 #[derive(From)]
 #[from(&'track crate::ffi::tTrackSurface)]
-struct CSurface<'track>(&'track crate::ffi::tTrackSurface);
+pub(crate) struct CSurface<'track>(&'track crate::ffi::tTrackSurface);
 
 #[derive(From)]
 #[from(&'track crate::ffi::tTrack)]
-struct CTrack<'track>(&'track crate::ffi::tTrack);
+pub(crate) struct CTrack<'track>(&'track crate::ffi::tTrack);
 
 #[derive(From)]
 #[from(&'track crate::ffi::tTrackSeg)]
-struct CTrackSeg<'track>(&'track crate::ffi::tTrackSeg);
+pub(crate) struct CTrackSeg<'track>(&'track crate::ffi::tTrackSeg);
 
 pub trait Surface<'track> {
     fn material(&self) -> &'track CStr;
