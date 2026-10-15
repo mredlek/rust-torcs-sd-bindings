@@ -85,11 +85,6 @@ pub(crate) struct CTrackSeg<'track: 'this, 'this>(
     PhantomData<&'track ()>,
 );
 
-impl<'track: 'this, 'this> CSurface<'track, 'this> {
-    pub unsafe fn from_ptr(f: *const crate::ffi::tTrackSurface) -> Self {
-        CSurface(unsafe { &*f }, PhantomData)
-    }
-}
 impl<'track: 'this, 'this> CTrack<'track, 'this> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tTrack) -> Self {
         CTrack(unsafe { &*f }, PhantomData)

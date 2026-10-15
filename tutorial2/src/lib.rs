@@ -2,7 +2,7 @@ use bumpalo::Bump;
 
 use torcs_sd_bindings::{
     c_api::{
-        car::{CCar, CarControl},
+        car::CarControl,
         robot::{CCarSettings, PitCmdCallbackResult},
     },
     robot::{Robot, RobotTypes},

@@ -5,20 +5,7 @@ use uom::si::f32::Acceleration;
 use crate::prelude::*;
 
 #[derive(Copy, Clone, From)]
-#[from(&'this crate::ffi::t3Dd)]
-struct Ct3Dd<'this>(&'this crate::ffi::t3Dd);
-
-#[derive(Copy, Clone, From)]
-struct Ct3Df<'this>(&'this crate::ffi::t3Df);
-
-#[derive(Copy, Clone, From)]
-struct Ct3Di<'this>(&'this crate::ffi::t3Di);
-
-#[derive(Copy, Clone, From)]
 struct CPosd<'this>(&'this crate::ffi::tPosd);
-
-#[derive(Copy, Clone, From)]
-struct CDynPt<'this>(&'this crate::ffi::tDynPt);
 
 #[derive(getset::CopyGetters)]
 pub struct EulerAngle {
@@ -120,27 +107,6 @@ impl DynPt for crate::ffi::tDynPt {
     }
     fn acceleration_euler_angle(&self) -> EulerAngle {
         self.acc.into()
-    }
-}
-
-impl<'this> DynPt for CDynPt<'this> {
-    fn point(&self) -> Point3<Length> {
-        self.0.point()
-    }
-    fn euler_angle(&self) -> EulerAngle {
-        self.0.euler_angle()
-    }
-    fn velocity(&self) -> Vector3<Velocity> {
-        self.0.velocity()
-    }
-    fn velocity_euler_angle(&self) -> EulerAngle {
-        self.0.velocity_euler_angle()
-    }
-    fn acceleration(&self) -> Vector3<Acceleration> {
-        self.0.acceleration()
-    }
-    fn acceleration_euler_angle(&self) -> EulerAngle {
-        self.0.acceleration_euler_angle()
     }
 }
 

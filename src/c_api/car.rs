@@ -1,6 +1,6 @@
 use std::{ffi::CStr, marker::PhantomData};
 
-use crate::c_api::tgf::{DynPt, Posd};
+use crate::c_api::tgf::DynPt;
 use crate::prelude::*;
 use bitflags::bitflags;
 

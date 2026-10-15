@@ -57,6 +57,7 @@ impl RobotModuleDriverBuilder {
     }
 }
 
+#[allow(private_bounds)] // RobotModuleInstanceData needs be accessable by the macro.
 impl<Rob: Robot<RobotTypesCapi>> RobotModuleInstanceData<'static, 'static, 'static, Rob> {
     pub fn new(fct_init: crate::ffi::tfModPrivInit) -> (Box<[crate::ffi::tModInfo]>, Self) {
         let mut builder = RobotModuleBuilder::new();
@@ -172,6 +173,7 @@ impl<Rob: Robot<RobotTypesCapi>> RobotModuleInstanceData<'static, 'static, 'stat
     }
 }
 
+#[allow(private_bounds)] // RobotModuleInstanceData needs be accessable by the macro.
 impl<'module: 'track, 'track: 'race, 'race, Rob: Robot<RobotTypesCapi>>
     RobotModuleInstanceData<'module, 'track, 'race, Rob>
 {
@@ -344,6 +346,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot<RobotTypesCapi>>
     }
 }
 
+#[allow(private_bounds)] // RobotModuleInstanceData needs be accessable by the macro.
 pub struct RobotModuleInstanceData<
     'module: 'track,
     'track: 'race,
