@@ -42,12 +42,12 @@ pub trait RaceAdmInfo {
     fn fps(&self) -> u64;
 }
 
-pub trait Situation<'track: 'race, 'race> {
+pub trait Situation<'track> {
     fn race_info(&self) -> impl RaceAdmInfo;
     fn delta_time(&self) -> Time64;
     fn current_time(&self) -> Time64;
     fn number_of_players(&self) -> i32;
-    fn car(&self, index: usize) -> impl CarRef<'track, 'race>;
+    fn car<'this>(&'this self, index: usize) -> impl CarRef<'track>;
     fn drive_delta_time(&self, driver_type: DriverType) -> Time64;
 }
 
@@ -77,9 +77,7 @@ impl<'race> RaceAdmInfo for crate::ffi::tRaceAdmInfo {
     }
 }
 
-impl<'track: 'race, 'race: 'this, 'this> Situation<'track, 'race>
-    for CSituation<'track, 'race, 'this>
-{
+impl<'track: 'race, 'race: 'this, 'this> Situation<'track> for CSituation<'track, 'race, 'this> {
     fn race_info(&self) -> impl RaceAdmInfo {
         self.0.raceInfo
     }
@@ -96,7 +94,7 @@ impl<'track: 'race, 'race: 'this, 'this> Situation<'track, 'race>
         self.0.nbPlayers
     }
 
-    fn car(&self, index: usize) -> impl CarRef<'track, 'race> {
+    fn car(&self, index: usize) -> impl CarRef<'track> {
         unsafe { CCar::from_ptr(*self.0.cars.offset(index as isize)) }
     }
 

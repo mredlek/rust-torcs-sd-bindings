@@ -138,7 +138,7 @@ impl TryFrom<i32> for DriverType {
     }
 }
 
-pub trait CarRef<'track, 'race> {
+pub trait CarRef<'track> {
     fn index(&self) -> i32;
     fn location_world(&self) -> Point2<Length64>;
     fn name(&self) -> &'track CStr;
@@ -180,7 +180,7 @@ pub trait CarRef<'track, 'race> {
     fn speed_global(&self) -> Vector3<Velocity>;
 }
 
-impl<'track: 'race, 'race: 'this, 'this> CarRef<'track, 'race> for CCar<'track, 'this> {
+impl<'track: 'race, 'race: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
     fn index(&self) -> i32 {
         self.0.index
     }

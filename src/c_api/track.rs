@@ -1,7 +1,7 @@
 use crate::{c_api::tgf::Pt3D, prelude::*};
 use bitflags::bitflags;
 use derive_more::{From, TryFrom};
-use std::ffi::CStr;
+use std::{ffi::CStr, marker::PhantomData};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
 #[try_from(repr)]
@@ -73,17 +73,33 @@ bitflags! {
     }
 }
 
-#[derive(From)]
-#[from(&'track crate::ffi::tTrackSurface)]
-pub(crate) struct CSurface<'track>(&'track crate::ffi::tTrackSurface);
+pub(crate) struct CSurface<'track: 'this, 'this>(
+    &'this crate::ffi::tTrackSurface,
+    PhantomData<&'track ()>,
+);
 
-#[derive(From)]
-#[from(&'track crate::ffi::tTrack)]
-pub(crate) struct CTrack<'track>(&'track crate::ffi::tTrack);
+pub(crate) struct CTrack<'track: 'this, 'this>(&'this crate::ffi::tTrack, PhantomData<&'track ()>);
 
-#[derive(From)]
-#[from(&'track crate::ffi::tTrackSeg)]
-pub(crate) struct CTrackSeg<'track>(&'track crate::ffi::tTrackSeg);
+pub(crate) struct CTrackSeg<'track: 'this, 'this>(
+    &'this crate::ffi::tTrackSeg,
+    PhantomData<&'track ()>,
+);
+
+impl<'track: 'this, 'this> CSurface<'track, 'this> {
+    pub unsafe fn from_ptr(f: *const crate::ffi::tTrackSurface) -> Self {
+        CSurface(unsafe { &*f }, PhantomData)
+    }
+}
+impl<'track: 'this, 'this> CTrack<'track, 'this> {
+    pub unsafe fn from_ptr(f: *const crate::ffi::tTrack) -> Self {
+        CTrack(unsafe { &*f }, PhantomData)
+    }
+}
+impl<'track: 'this, 'this> CTrackSeg<'track, 'this> {
+    pub unsafe fn from_ptr(f: *const crate::ffi::tTrackSeg) -> Self {
+        CTrackSeg(unsafe { &*f }, PhantomData)
+    }
+}
 
 pub trait Surface<'track> {
     fn material(&self) -> &'track CStr;
@@ -95,9 +111,7 @@ pub trait Surface<'track> {
     fn dammage(&self) -> f32;
 }
 
-pub trait TrackSeg<'track> {
-    type Sibling: TrackSeg<'track>;
-
+pub trait TrackSeg<'track>: Sized {
     fn name(&self) -> &'track CStr;
     fn id(&self) -> i32;
     fn seg_type(&self) -> TrackSegType;
@@ -121,10 +135,10 @@ pub trait TrackSeg<'track> {
     fn race_info(&self) -> RaceInfo;
     fn surface(&self) -> impl Surface<'track>;
 
-    fn next_trackseg(&self) -> Option<Self::Sibling>;
-    fn prev_trackseg(&self) -> Option<Self::Sibling>;
-    fn left_trackseg(&self) -> Option<Self::Sibling>;
-    fn right_trackseg(&self) -> Option<Self::Sibling>;
+    fn next_trackseg(&self) -> Option<Self>;
+    fn prev_trackseg(&self) -> Option<Self>;
+    fn left_trackseg(&self) -> Option<Self>;
+    fn right_trackseg(&self) -> Option<Self>;
 }
 
 pub trait Track<'track> {
@@ -149,461 +163,229 @@ pub trait Track<'track> {
     //fn track_georeference(&self) -> impl GeoRefference<'track>;
 }
 
-impl<'track> TrackSeg<'track> for crate::ffi::tTrackSeg {
-    type Sibling = &'track crate::ffi::tTrackSeg;
-
+impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
     fn name(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.name) }
+        &unsafe { CStr::from_ptr(self.0.name) }
     }
 
     fn id(&self) -> i32 {
-        self.id
+        self.0.id
     }
 
     fn seg_type(&self) -> TrackSegType {
-        TrackSegType::try_from(self.type_).expect("segment type out of range")
+        TrackSegType::try_from(self.0.type_).expect("segment type out of range")
     }
 
     fn style(&self) -> BorderStyle {
-        BorderStyle::try_from(self.type_).expect("border style out of range")
+        BorderStyle::try_from(self.0.type_).expect("border style out of range")
     }
 
     fn length(&self) -> Length {
-        Length::new::<meter>(self.length)
+        Length::new::<meter>(self.0.length)
     }
 
     fn width(&self) -> Length {
-        Length::new::<meter>(self.width)
+        Length::new::<meter>(self.0.width)
     }
 
     fn start_width(&self) -> Length {
-        Length::new::<meter>(self.startWidth)
+        Length::new::<meter>(self.0.startWidth)
     }
 
     fn end_width(&self) -> Length {
-        Length::new::<meter>(self.endWidth)
+        Length::new::<meter>(self.0.endWidth)
     }
 
     fn length_from_start(&self) -> Length {
-        Length::new::<meter>(self.lgfromstart)
+        Length::new::<meter>(self.0.lgfromstart)
     }
 
     fn radius(&self) -> Length {
-        Length::new::<meter>(self.radius)
+        Length::new::<meter>(self.0.radius)
     }
 
     fn radius_right(&self) -> Length {
-        Length::new::<meter>(self.radiusr)
+        Length::new::<meter>(self.0.radiusr)
     }
 
     fn radius_left(&self) -> Length {
-        Length::new::<meter>(self.radiusl)
+        Length::new::<meter>(self.0.radiusl)
     }
 
     fn arc(&self) -> Angle {
-        Angle::new::<radian>(self.arc)
+        Angle::new::<radian>(self.0.arc)
     }
 
     fn center(&self) -> Point3<Length> {
         Point3::new(
-            Length::new::<meter>(self.center.x),
-            Length::new::<meter>(self.center.y),
-            Length::new::<meter>(self.center.z),
+            Length::new::<meter>(self.0.center.x),
+            Length::new::<meter>(self.0.center.y),
+            Length::new::<meter>(self.0.center.z),
         )
     }
 
     fn vertex(&self, corner: SegmentCorner) -> Point3<Length> {
         Point3::new(
-            Length::new::<meter>(self.vertex[corner as i32 as usize].x),
-            Length::new::<meter>(self.vertex[corner as i32 as usize].y),
-            Length::new::<meter>(self.vertex[corner as i32 as usize].z),
+            Length::new::<meter>(self.0.vertex[corner as i32 as usize].x),
+            Length::new::<meter>(self.0.vertex[corner as i32 as usize].y),
+            Length::new::<meter>(self.0.vertex[corner as i32 as usize].z),
         )
     }
 
     fn kz_long_constant(&self) -> Length {
-        Length::new::<meter>(self.Kzl)
+        Length::new::<meter>(self.0.Kzl)
     }
 
     fn kz_width_constant(&self) -> Length {
-        Length::new::<meter>(self.Kzw)
+        Length::new::<meter>(self.0.Kzw)
     }
 
     fn kyl(&self) -> Length {
-        Length::new::<meter>(self.Kyl)
+        Length::new::<meter>(self.0.Kyl)
     }
 
     fn right_side_normal(&self) -> Vector3<Length> {
         Vector3::new(
-            Length::new::<meter>(self.rgtSideNormal.x),
-            Length::new::<meter>(self.rgtSideNormal.y),
-            Length::new::<meter>(self.rgtSideNormal.z),
+            Length::new::<meter>(self.0.rgtSideNormal.x),
+            Length::new::<meter>(self.0.rgtSideNormal.y),
+            Length::new::<meter>(self.0.rgtSideNormal.z),
         )
     }
 
     fn env_index(&self) -> i32 {
-        self.envIndex
+        self.0.envIndex
     }
 
     fn race_info(&self) -> RaceInfo {
-        RaceInfo::from_bits_truncate(self.raceInfo)
+        RaceInfo::from_bits_truncate(self.0.raceInfo)
     }
 
     fn surface(&self) -> impl Surface<'track> {
         CSurface::from(unsafe {
-            std::mem::transmute::<_, CSurface<'track>>(
-                self.surface
+            std::mem::transmute::<_, CSurface<'track, 'this>>(
+                self.0
+                    .surface
                     .as_ref()
                     .expect("Track segment always has a surface"),
             )
         })
     }
 
-    fn next_trackseg(&self) -> Option<Self::Sibling> {
-        unsafe { self.next.as_ref() }
+    fn next_trackseg(&self) -> Option<Self> {
+        unsafe {
+            self.0
+                .next
+                .as_ref()
+                .map(|next| CTrackSeg(next, PhantomData))
+        }
     }
 
-    fn prev_trackseg(&self) -> Option<Self::Sibling> {
-        unsafe { self.prev.as_ref() }
+    fn prev_trackseg(&self) -> Option<Self> {
+        unsafe {
+            self.0
+                .prev
+                .as_ref()
+                .map(|next| CTrackSeg(next, PhantomData))
+        }
     }
 
-    fn left_trackseg(&self) -> Option<Self::Sibling> {
-        unsafe { self.__bindgen_anon_1.side[crate::ffi::LEFT as usize].as_ref() }
+    fn left_trackseg(&self) -> Option<Self> {
+        unsafe {
+            self.0.__bindgen_anon_1.side[crate::ffi::LEFT as usize]
+                .as_ref()
+                .map(|next| CTrackSeg(next, PhantomData))
+        }
     }
 
-    fn right_trackseg(&self) -> Option<Self::Sibling> {
-        unsafe { self.__bindgen_anon_1.side[crate::ffi::RIGHT as usize].as_ref() }
-    }
-}
-impl<'track> TrackSeg<'track> for &'track crate::ffi::tTrackSeg {
-    type Sibling = &'track crate::ffi::tTrackSeg;
-    fn name(&self) -> &'track CStr {
-        (*self).name()
-    }
-
-    fn id(&self) -> i32 {
-        (*self).id()
-    }
-
-    fn seg_type(&self) -> TrackSegType {
-        (*self).seg_type()
-    }
-
-    fn style(&self) -> BorderStyle {
-        (*self).style()
-    }
-
-    fn length(&self) -> Length {
-        (*self).length()
-    }
-
-    fn width(&self) -> Length {
-        (*self).width()
-    }
-
-    fn start_width(&self) -> Length {
-        (*self).start_width()
-    }
-
-    fn end_width(&self) -> Length {
-        (*self).end_width()
-    }
-
-    fn length_from_start(&self) -> Length {
-        (*self).length_from_start()
-    }
-
-    fn radius(&self) -> Length {
-        (*self).radius()
-    }
-
-    fn radius_right(&self) -> Length {
-        (*self).radius_right()
-    }
-
-    fn radius_left(&self) -> Length {
-        (*self).radius_left()
-    }
-
-    fn arc(&self) -> Angle {
-        (*self).arc()
-    }
-
-    fn center(&self) -> Point3<Length> {
-        (*self).center()
-    }
-
-    fn vertex(&self, corner: SegmentCorner) -> Point3<Length> {
-        (*self).vertex(corner)
-    }
-
-    fn kz_long_constant(&self) -> Length {
-        (*self).kz_long_constant()
-    }
-
-    fn kz_width_constant(&self) -> Length {
-        (*self).kz_width_constant()
-    }
-
-    fn kyl(&self) -> Length {
-        (*self).kyl()
-    }
-
-    fn right_side_normal(&self) -> Vector3<Length> {
-        (*self).right_side_normal()
-    }
-
-    fn env_index(&self) -> i32 {
-        (*self).env_index()
-    }
-
-    fn race_info(&self) -> RaceInfo {
-        (*self).race_info()
-    }
-
-    fn surface(&self) -> impl Surface<'track> {
-        (*self).surface()
-    }
-
-    fn next_trackseg(&self) -> Option<Self::Sibling> {
-        (*self).next_trackseg()
-    }
-
-    fn prev_trackseg(&self) -> Option<Self::Sibling> {
-        (*self).prev_trackseg()
-    }
-
-    fn left_trackseg(&self) -> Option<Self::Sibling> {
-        (*self).left_trackseg()
-    }
-
-    fn right_trackseg(&self) -> Option<Self::Sibling> {
-        (*self).right_trackseg()
+    fn right_trackseg(&self) -> Option<Self> {
+        unsafe {
+            self.0.__bindgen_anon_1.side[crate::ffi::RIGHT as usize]
+                .as_ref()
+                .map(|next| CTrackSeg(next, PhantomData))
+        }
     }
 }
 
-impl<'track> TrackSeg<'track> for CTrackSeg<'track> {
-    type Sibling = CTrackSeg<'track>;
-    fn name(&self) -> &'track CStr {
-        self.0.name()
-    }
-
-    fn id(&self) -> i32 {
-        self.0.id()
-    }
-
-    fn seg_type(&self) -> TrackSegType {
-        self.0.seg_type()
-    }
-
-    fn style(&self) -> BorderStyle {
-        self.0.style()
-    }
-
-    fn length(&self) -> Length {
-        self.0.length()
-    }
-
-    fn width(&self) -> Length {
-        self.0.width()
-    }
-
-    fn start_width(&self) -> Length {
-        self.0.start_width()
-    }
-
-    fn end_width(&self) -> Length {
-        self.0.end_width()
-    }
-
-    fn length_from_start(&self) -> Length {
-        self.0.length_from_start()
-    }
-
-    fn radius(&self) -> Length {
-        self.0.radius()
-    }
-
-    fn radius_right(&self) -> Length {
-        self.0.radius_right()
-    }
-
-    fn radius_left(&self) -> Length {
-        self.0.radius_left()
-    }
-
-    fn arc(&self) -> Angle {
-        self.0.arc()
-    }
-
-    fn center(&self) -> Point3<Length> {
-        self.0.center()
-    }
-
-    fn vertex(&self, corner: SegmentCorner) -> Point3<Length> {
-        self.0.vertex(corner)
-    }
-
-    fn kz_long_constant(&self) -> Length {
-        self.0.kz_long_constant()
-    }
-
-    fn kz_width_constant(&self) -> Length {
-        self.0.kz_width_constant()
-    }
-
-    fn kyl(&self) -> Length {
-        self.0.kyl()
-    }
-
-    fn right_side_normal(&self) -> Vector3<Length> {
-        self.0.right_side_normal()
-    }
-
-    fn env_index(&self) -> i32 {
-        self.0.env_index()
-    }
-
-    fn race_info(&self) -> RaceInfo {
-        self.0.race_info()
-    }
-
-    fn surface(&self) -> impl Surface<'track> {
-        self.0.surface()
-    }
-
-    fn next_trackseg(&self) -> Option<Self::Sibling> {
-        self.0.next_trackseg().map(|seg| CTrackSeg(seg))
-    }
-
-    fn prev_trackseg(&self) -> Option<Self::Sibling> {
-        self.0.prev_trackseg().map(|seg| CTrackSeg(seg))
-    }
-
-    fn left_trackseg(&self) -> Option<Self::Sibling> {
-        self.0.left_trackseg().map(|seg| CTrackSeg(seg))
-    }
-
-    fn right_trackseg(&self) -> Option<Self::Sibling> {
-        self.0.right_trackseg().map(|seg| CTrackSeg(seg))
-    }
-}
-
-impl<'track> Surface<'track> for crate::ffi::tTrackSurface {
+impl<'track: 'this, 'this> Surface<'track> for CSurface<'track, 'this> {
     fn material(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.material) }
+        &unsafe { CStr::from_ptr(self.0.material) }
     }
 
     fn friction(&self) -> f32 {
-        self.kFriction
+        self.0.kFriction
     }
 
     fn rebound(&self) -> f32 {
-        self.kRebound
+        self.0.kRebound
     }
 
     fn roll_res(&self) -> f32 {
-        self.kRollRes
+        self.0.kRollRes
     }
 
     fn roughness(&self) -> Length {
-        Length::new::<meter>(self.kRoughness)
+        Length::new::<meter>(self.0.kRoughness)
     }
 
     fn rough_wave_len(&self) -> Length {
-        Length::new::<meter>(self.kRoughWaveLen)
+        Length::new::<meter>(self.0.kRoughWaveLen)
     }
 
     fn dammage(&self) -> f32 {
-        self.kDammage
+        self.0.kDammage
     }
 }
 
-impl<'track> Surface<'track> for CSurface<'track> {
-    fn material(&self) -> &'track CStr {
-        self.0.material()
-    }
-
-    fn friction(&self) -> f32 {
-        self.0.friction()
-    }
-
-    fn rebound(&self) -> f32 {
-        self.0.rebound()
-    }
-
-    fn roll_res(&self) -> f32 {
-        self.0.roll_res()
-    }
-
-    fn roughness(&self) -> Length {
-        self.0.roughness()
-    }
-
-    fn rough_wave_len(&self) -> Length {
-        self.0.rough_wave_len()
-    }
-
-    fn dammage(&self) -> f32 {
-        self.0.dammage()
-    }
-}
-
-impl<'track> Track<'track> for crate::ffi::tTrack {
+impl<'track: 'this, 'this> Track<'track> for CTrack<'track, 'this> {
     fn name(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.name) }
+        &unsafe { CStr::from_ptr(self.0.name) }
     }
 
     fn author(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.author) }
+        &unsafe { CStr::from_ptr(self.0.author) }
     }
 
     fn filename(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.filename) }
+        &unsafe { CStr::from_ptr(self.0.filename) }
     }
 
     fn internalname(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.internalname) }
+        &unsafe { CStr::from_ptr(self.0.internalname) }
     }
 
     fn caterogy(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.category) }
+        &unsafe { CStr::from_ptr(self.0.category) }
     }
 
     fn nseg(&self) -> i32 {
-        self.nseg
+        self.0.nseg
     }
 
     fn version(&self) -> i32 {
-        self.version
+        self.0.version
     }
 
     fn length(&self) -> f32 {
-        self.length
+        self.0.length
     }
 
     fn width(&self) -> f32 {
-        self.width
+        self.0.width
     }
 
     /*fn pits(&self) -> impl PitInfo<'track> {
-        self.pits
+        self.0.pits
     }*/
 
     fn seg(&self) -> impl TrackSeg<'track> {
-        CTrackSeg::from(unsafe {
-            std::mem::transmute::<_, &crate::ffi::tTrackSeg>(
-                self.seg
-                    .as_ref()
-                    .expect("Track segment always has a surface"),
-            )
-        })
+        unsafe { CTrackSeg::from_ptr(self.0.seg) }
     }
 
     fn min(&self) -> Point3<Length> {
-        self.min.point()
+        self.0.min.point()
     }
 
     fn max(&self) -> Point3<Length> {
-        self.max.point()
+        self.0.max.point()
     }
 }
