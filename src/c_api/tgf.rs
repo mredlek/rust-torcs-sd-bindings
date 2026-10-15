@@ -1,6 +1,6 @@
 use derive_more::From;
 use nalgebra::Point3;
-use uom::si::{f32::Acceleration, Units};
+use uom::si::f32::Acceleration;
 
 use crate::prelude::*;
 

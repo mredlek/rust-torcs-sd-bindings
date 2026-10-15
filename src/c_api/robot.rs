@@ -1,6 +1,5 @@
-use std::{ffi::c_void, marker::PhantomData};
+use std::ffi::c_void;
 
-use crate::prelude::*;
 
 pub struct CCarSettings(*const c_void);
 

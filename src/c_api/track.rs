@@ -1,6 +1,6 @@
 use crate::{c_api::tgf::Pt3D, prelude::*};
 use bitflags::bitflags;
-use derive_more::{From, TryFrom};
+use derive_more::TryFrom;
 use std::{ffi::CStr, marker::PhantomData};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]

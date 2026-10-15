@@ -10,11 +10,3 @@ torcs-sd-bindings = { "path" = ".." }
 [lib]
 crate-type=["cdylib"]
 
-[profile.debug]
-panic = 'abort'
-
-[profile.dev]
-panic = "abort"
-
-[profile.release]
-panic = "abort"
