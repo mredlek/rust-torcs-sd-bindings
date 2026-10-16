@@ -1,4 +1,5 @@
 use bumpalo::Bump;
+mod recovery;
 
 use torcs_sd_bindings::{
     c_api::{

@@ -2,17 +2,24 @@ use crate::{c_api::tgf::Pt3D, prelude::*};
 use bitflags::bitflags;
 use derive_more::TryFrom;
 use std::{ffi::CStr, marker::PhantomData};
+use strum::EnumIter;
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
 #[try_from(repr)]
 #[repr(i32)]
-pub enum TrackSegType {
+pub enum TrackSegTypeDiscriminant {
     Right = crate::ffi::TR_RGT as i32,
     Left = crate::ffi::TR_LFT as i32,
     Straight = crate::ffi::TR_STR as i32,
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
+pub enum TrackSegType<Left, Straight, Right> {
+    Right(Right),
+    Left(Left),
+    Straight(Straight),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
 #[try_from(repr)]
 #[repr(i32)]
 pub enum TrackSegType2 {
@@ -22,7 +29,7 @@ pub enum TrackSegType2 {
     LeftBorder = crate::ffi::TR_LBORDER as i32,
     RightBorder = crate::ffi::TR_RBORDER as i32,
 }
-#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
 #[try_from(repr)]
 #[repr(i32)]
 pub enum BorderStyle {
@@ -33,7 +40,7 @@ pub enum BorderStyle {
     Pitbuilding = crate::ffi::TR_PITBUILDING as i32,
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
 #[try_from(repr)]
 #[repr(i32)]
 pub enum SegmentCorner {
@@ -43,7 +50,7 @@ pub enum SegmentCorner {
     EndRight = crate::ffi::TR_ER as i32,
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
 #[try_from(repr)]
 #[repr(i32)]
 pub enum SegmentAngle {
@@ -54,6 +61,23 @@ pub enum SegmentAngle {
     XStart = crate::ffi::TR_XS as i32,
     XEnd = crate::ffi::TR_XE as i32,
     CenterStart = crate::ffi::TR_CS as i32,
+}
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
+#[try_from(repr)]
+#[repr(i32)]
+pub enum TrackRelativeSide {
+    ToLeft = crate::ffi::TR_TOLEFT as i32,
+    ToRight = crate::ffi::TR_TORIGHT as i32,
+    ToMiddle = crate::ffi::TR_TOMIDDLE as i32,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug, TryFrom, EnumIter)]
+#[try_from(repr)]
+#[repr(i32)]
+pub enum LocPosType {
+    Main = crate::ffi::TR_LPOS_MAIN as i32, //< Relative to the main segment
+    Segment = crate::ffi::TR_LPOS_SEGMENT as i32, //< If the point is on a side, relative to this side
+    Track = crate::ffi::TR_LPOS_TRACK as i32,     //< Local pos includes all the track width
 }
 
 bitflags! {
@@ -109,19 +133,24 @@ pub trait Surface<'track> {
 pub trait TrackSeg<'track>: Sized {
     fn name(&self) -> &'track CStr;
     fn id(&self) -> i32;
-    fn seg_type(&self) -> TrackSegType;
+    fn seg_type_discriminant(&self) -> TrackSegTypeDiscriminant;
+    fn seg_type(
+        self,
+    ) -> TrackSegType<
+        impl TrackSegCorner<'track, -1>,
+        impl TrackSegStraight<'track>,
+        impl TrackSegCorner<'track, 1>,
+    >;
+    fn seg_type2(&self) -> TrackSegType2;
     fn style(&self) -> BorderStyle;
     fn length(&self) -> Length;
     fn width(&self) -> Length;
     fn start_width(&self) -> Length;
     fn end_width(&self) -> Length;
     fn length_from_start(&self) -> Length;
-    fn radius(&self) -> Length;
-    fn radius_right(&self) -> Length;
-    fn radius_left(&self) -> Length;
-    fn arc(&self) -> Angle;
     fn center(&self) -> Point3<Length>;
     fn vertex(&self, corner: SegmentCorner) -> Point3<Length>;
+    fn angle(&self, corner: SegmentAngle) -> Angle;
     fn kz_long_constant(&self) -> Length;
     fn kz_width_constant(&self) -> Length;
     fn kyl(&self) -> Length;
@@ -135,6 +164,15 @@ pub trait TrackSeg<'track>: Sized {
     fn left_trackseg(&self) -> Option<Self>;
     fn right_trackseg(&self) -> Option<Self>;
 }
+
+pub trait TrackSegCorner<'track, const DIRECTION: i8>: TrackSeg<'track> {
+    fn radius(&self) -> Length;
+    fn radius_right(&self) -> Length;
+    fn radius_left(&self) -> Length;
+    fn arc(&self) -> Angle;
+}
+
+pub trait TrackSegStraight<'track>: TrackSeg<'track> {}
 
 pub trait Track<'track> {
     fn name(&self) -> &'track CStr;
@@ -158,6 +196,15 @@ pub trait Track<'track> {
     //fn track_georeference(&self) -> impl GeoRefference<'track>;
 }
 
+pub trait TrkLocPos<'track> {
+    fn seg(&self) -> impl TrackSeg<'track>;
+    fn type_(&self) -> LocPosType;
+    fn to_start(&self) -> Length; //< Distance to right side of segment (+ to inside of track - to outside)
+    fn to_right(&self) -> Length; //< Distance to right side of segment (+ to inside of track - to outside)
+    fn to_middle(&self) -> Length; //< Distance to middle of segment (+ to left - to right)
+    fn to_left(&self) -> Length; //< Distance to left side of segment (+ to inside of track - to outside)
+}
+
 impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
     fn name(&self) -> &'track CStr {
         &unsafe { CStr::from_ptr(self.0.name) }
@@ -167,8 +214,25 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         self.0.id
     }
 
-    fn seg_type(&self) -> TrackSegType {
-        TrackSegType::try_from(self.0.type_).expect("segment type out of range")
+    fn seg_type_discriminant(&self) -> TrackSegTypeDiscriminant {
+        TrackSegTypeDiscriminant::try_from(self.0.type_).expect("segment type out of range")
+    }
+
+    fn seg_type(
+        self,
+    ) -> TrackSegType<
+        impl TrackSegCorner<'track, -1>,
+        impl TrackSegStraight<'track>,
+        impl TrackSegCorner<'track, 1>,
+    > {
+        match self.seg_type_discriminant() {
+            TrackSegTypeDiscriminant::Left => TrackSegType::Left(self),
+            TrackSegTypeDiscriminant::Straight => TrackSegType::Straight(self),
+            TrackSegTypeDiscriminant::Right => TrackSegType::Right(self),
+        }
+    }
+    fn seg_type2(&self) -> TrackSegType2 {
+        TrackSegType2::try_from(self.0.type2).expect("segment type2 out of range")
     }
 
     fn style(&self) -> BorderStyle {
@@ -195,22 +259,6 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         Length::new::<meter>(self.0.lgfromstart)
     }
 
-    fn radius(&self) -> Length {
-        Length::new::<meter>(self.0.radius)
-    }
-
-    fn radius_right(&self) -> Length {
-        Length::new::<meter>(self.0.radiusr)
-    }
-
-    fn radius_left(&self) -> Length {
-        Length::new::<meter>(self.0.radiusl)
-    }
-
-    fn arc(&self) -> Angle {
-        Angle::new::<radian>(self.0.arc)
-    }
-
     fn center(&self) -> Point3<Length> {
         Point3::new(
             Length::new::<meter>(self.0.center.x),
@@ -225,6 +273,10 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
             Length::new::<meter>(self.0.vertex[corner as i32 as usize].y),
             Length::new::<meter>(self.0.vertex[corner as i32 as usize].z),
         )
+    }
+
+    fn angle(&self, corner: SegmentAngle) -> Angle {
+        Angle::new::<radian>(self.0.angle[corner as i32 as usize])
     }
 
     fn kz_long_constant(&self) -> Length {
@@ -298,6 +350,27 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
                 .as_ref()
                 .map(|next| CTrackSeg(next, PhantomData))
         }
+    }
+}
+
+impl<'track: 'this, 'this> TrackSegStraight<'track> for CTrackSeg<'track, 'this> {}
+impl<'track: 'this, 'this, const DIRECTION: i8> TrackSegCorner<'track, DIRECTION>
+    for CTrackSeg<'track, 'this>
+{
+    fn radius(&self) -> Length {
+        Length::new::<meter>(self.0.radius)
+    }
+
+    fn radius_right(&self) -> Length {
+        Length::new::<meter>(self.0.radiusr)
+    }
+
+    fn radius_left(&self) -> Length {
+        Length::new::<meter>(self.0.radiusl)
+    }
+
+    fn arc(&self) -> Angle {
+        Angle::new::<radian>(self.0.arc)
     }
 }
 

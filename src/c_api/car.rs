@@ -1,8 +1,10 @@
 use std::{ffi::CStr, marker::PhantomData};
 
-use crate::c_api::tgf::DynPt;
+use crate::c_api::tgf::{DynPt, Posd};
 use crate::prelude::*;
 use bitflags::bitflags;
+use derive_more::TryFrom;
+use strum::EnumIter;
 
 bitflags! {
     #[derive(Clone, Copy, Default, Eq, PartialEq)]
@@ -36,6 +38,32 @@ bitflags! {
         const ELIMINATED = crate::ffi::RM_CAR_STATE_ELIMINATED;
         const SIMU_NO_MOVE = crate::ffi::RM_CAR_STATE_SIMU_NO_MOVE;
     }
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq, TryFrom, EnumIter)]
+#[repr(i32)]
+#[try_from(repr)]
+pub enum CarCorner {
+    FrontRight = crate::ffi::FRNT_RGT as i32,
+    FrontLeft = crate::ffi::FRNT_LFT as i32,
+    RearRight = crate::ffi::REAR_RGT as i32,
+    RearLeft = crate::ffi::REAR_LFT as i32,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq, TryFrom, EnumIter)]
+#[repr(i32)]
+#[try_from(repr)]
+pub enum CarEnd {
+    Front = crate::ffi::FRNT as i32,
+    Rear = crate::ffi::REAR as i32,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq, TryFrom, EnumIter)]
+#[repr(i32)]
+#[try_from(repr)]
+pub enum CarSide {
+    Left = crate::ffi::LEFT as i32,
+    Right = crate::ffi::RIGHT as i32,
 }
 
 #[derive(Copy, Clone)]
@@ -178,9 +206,12 @@ pub trait CarRef<'track> {
     fn speed(&self) -> Vector3<Velocity>;
     fn accel(&self) -> Vector3<Acceleration>;
     fn speed_global(&self) -> Vector3<Velocity>;
+
+    //private
+    fn corner(&self, corner: CarCorner) -> impl Posd;
 }
 
-impl<'track: 'race, 'race: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
+impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
     fn index(&self) -> i32 {
         self.0.index
     }
@@ -334,5 +365,8 @@ impl<'track: 'race, 'race: 'this, 'this> CarRef<'track> for CCar<'track, 'this> 
     }
     fn speed_global(&self) -> Vector3<Velocity> {
         self.0.pub_.DynGCg.velocity()
+    }
+    fn corner(&self, corner: CarCorner) -> impl Posd {
+        self.0.priv_.corner[corner as i32 as usize]
     }
 }

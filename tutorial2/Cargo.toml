@@ -5,7 +5,9 @@ edition = "2024"
 
 [dependencies]
 bumpalo = { version = "3.20.3", features = ["std"] }
+strum = "0.28.0"
 torcs-sd-bindings = { "path" = ".." }
+uom = "0.38.0"
 
 [lib]
 crate-type=["cdylib"]

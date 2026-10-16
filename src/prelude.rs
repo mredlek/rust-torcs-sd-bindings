@@ -13,5 +13,17 @@ pub use uom::si::f64::Time as Time64;
 pub use uom::si::length::meter;
 pub use uom::si::time::second;
 pub use uom::si::velocity::meter_per_second;
+pub type Rotation2 = nalgebra::geometry::Rotation2<f32>;
+pub type Rotation2_64 = nalgebra::geometry::Rotation2<f64>;
 pub type Rotation3 = nalgebra::geometry::Rotation3<f32>;
 pub type Rotation3_64 = nalgebra::geometry::Rotation3<f64>;
+pub const QUARTER_TURN_ANGLE: f32 = std::f32::consts::FRAC_PI_2;
+pub const QUARTER_TURN_ANGLE64: f64 = std::f64::consts::FRAC_PI_2;
+pub const QUARTER_TURN_MATRIX: nalgebra::Matrix2<f32> =
+    nalgebra::Matrix2::new(0f32, -1f32, 0f32, 1f32);
+pub const QUARTER_TURN_MATRIX64: nalgebra::Matrix2<f64> =
+    nalgebra::Matrix2::new(0f64, -1f64, 0f64, 1f64);
+pub const QUARTER_TURN_ROTATION: nalgebra::Rotation2<f32> =
+    nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX);
+pub const QUARTER_TURN_ROTATION64: nalgebra::Rotation2<f64> =
+    nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX64);
