@@ -28,10 +28,10 @@ pub struct AccelerationVector3(nalgebra::Vector3<f32>);
 
 impl LengthPoint2 {
     pub fn from_meter(x: f32, y: f32) -> Self {
-        Self(nalgebra::Point2::new(x, y))
+        Self(NAlgPoint2::new(x, y))
     }
     pub fn from_length(x: Length, y: Length) -> Self {
-        Self(nalgebra::Point2::new(x.value, y.value))
+        Self(NAlgPoint2::new(x.value, y.value))
     }
 
     pub fn x(&self) -> Length {
@@ -40,17 +40,17 @@ impl LengthPoint2 {
     pub fn y(&self) -> Length {
         Length::new::<meter>(self.0.y)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Point2<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint2<f32> {
         self.0
     }
 }
 
 impl Length64Point2 {
     pub fn from_meter(x: f64, y: f64) -> Self {
-        Self(nalgebra::Point2::new(x, y))
+        Self(NAlgPoint2::new(x, y))
     }
     pub fn from_length(x: Length64, y: Length64) -> Self {
-        Self(nalgebra::Point2::new(x.value, y.value))
+        Self(NAlgPoint2::new(x.value, y.value))
     }
 
     pub fn x(&self) -> Length64 {
@@ -59,16 +59,16 @@ impl Length64Point2 {
     pub fn y(&self) -> Length64 {
         Length64::new::<meter>(self.0.y)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Point2<f64> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint2<f64> {
         self.0
     }
 }
 impl LengthPoint3 {
     pub fn from_meter(x: f32, y: f32, z: f32) -> Self {
-        Self(nalgebra::Point3::new(x, y, z))
+        Self(NAlgPoint3::new(x, y, z))
     }
     pub fn from_length(x: Length, y: Length, z: Length) -> Self {
-        Self(nalgebra::Point3::new(x.value, y.value, z.value))
+        Self(NAlgPoint3::new(x.value, y.value, z.value))
     }
 
     pub fn x(&self) -> Length {
@@ -80,17 +80,17 @@ impl LengthPoint3 {
     pub fn z(&self) -> Length {
         Length::new::<meter>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Point3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f32> {
         self.0
     }
 }
 
 impl Length64Point3 {
     pub fn from_meter(x: f64, y: f64, z: f64) -> Self {
-        Self(nalgebra::Point3::new(x, y, z))
+        Self(NAlgPoint3::new(x, y, z))
     }
     pub fn from_length(x: Length64, y: Length64, z: Length64) -> Self {
-        Self(nalgebra::Point3::new(x.value, y.value, z.value))
+        Self(NAlgPoint3::new(x.value, y.value, z.value))
     }
 
     pub fn x(&self) -> Length64 {
@@ -102,7 +102,7 @@ impl Length64Point3 {
     pub fn z(&self) -> Length64 {
         Length64::new::<meter>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Point3<f64> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f64> {
         self.0
     }
 }
@@ -123,7 +123,7 @@ impl VelocityVector3 {
     pub fn z(&self) -> Velocity {
         Velocity::new::<meter_per_second>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Vector3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
         self.0
     }
 }
@@ -144,7 +144,7 @@ impl AccelerationVector3 {
     pub fn z(&self) -> Acceleration {
         Acceleration::new::<meter_per_second_squared>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> nalgebra::Vector3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
         self.0
     }
 }
