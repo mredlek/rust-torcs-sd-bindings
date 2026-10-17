@@ -21,7 +21,8 @@ impl RobotTools {
     pub fn track_local_to_global<'track>(
         pos: &impl TrkLocPos<'track>,
         flag: TrackRelativeSide,
-    ) -> Point2<Length> {
+    ) -> LengthPoint2 {
+        /*
         let to_right = match flag {
             TrackRelativeSide::ToLeft => {
                 let width =
@@ -51,13 +52,13 @@ impl RobotTools {
                         to_right - pos.seg().kyl().value * pos.to_start()
                     }
                 };
-                let foo: Vector2<Length> = Vector2::new(pos.to_start(), Length::ZERO);
+                let foo: nalgebra::Vector2<Length> = Vector2::new(pos.to_start(), Length::ZERO);
                 pos.seg()
                     .vertex(crate::c_api::track::SegmentCorner::StartRight)
                     .xy()
                     + Vector2::new(pos.to_start(), Length::ZERO) * start_to_end
             }
-        }
+        }*/
 
         todo!()
     }

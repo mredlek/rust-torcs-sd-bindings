@@ -24,28 +24,28 @@ pub trait Posd {
 }
 
 pub trait DynPt {
-    fn point(&self) -> Point3<Length>;
+    fn point(&self) -> LengthPoint3;
     fn euler_angle(&self) -> EulerAngle;
     fn rotation(&self) -> Rotation3 {
         self.euler_angle().into()
     }
-    fn velocity(&self) -> Vector3<Velocity>;
+    fn velocity(&self) -> VelocityVector3;
     fn velocity_euler_angle(&self) -> EulerAngle;
     fn velocity_rotation(&self) -> Rotation3 {
         self.velocity_euler_angle().into()
     }
-    fn acceleration(&self) -> Vector3<Acceleration>;
+    fn acceleration(&self) -> AccelerationVector3;
     fn acceleration_euler_angle(&self) -> EulerAngle;
     fn acceleration_rotation(&self) -> Rotation3 {
         self.acceleration_euler_angle().into()
     }
 }
 
-pub trait Pt3D<T>
-where
-    T: std::fmt::Debug + nalgebra::Scalar,
-{
-    fn point(&self) -> Point3<T>;
+pub trait Pt3D {
+    fn point(&self) -> LengthPoint3;
+}
+pub trait Pt3D64 {
+    fn point(&self) -> Length64Point3;
 }
 
 impl<'this> Posd for CPosd<'this> {
@@ -75,35 +75,23 @@ impl Posd for crate::ffi::tPosd {
 }
 
 impl DynPt for crate::ffi::tDynPt {
-    fn point(&self) -> Point3<Length> {
+    fn point(&self) -> LengthPoint3 {
         let (x, y, z) = self.pos.xyz();
-        Point3::<Length>::new(
-            Length::new::<meter>(x),
-            Length::new::<meter>(y),
-            Length::new::<meter>(z),
-        )
+        LengthPoint3::from_meter(x, y, z)
     }
     fn euler_angle(&self) -> EulerAngle {
         self.pos.euler_angle().into()
     }
-    fn velocity(&self) -> Vector3<Velocity> {
+    fn velocity(&self) -> VelocityVector3 {
         let (x, y, z) = self.vel.xyz();
-        Vector3::<Velocity>::new(
-            Velocity::new::<meter_per_second>(x),
-            Velocity::new::<meter_per_second>(y),
-            Velocity::new::<meter_per_second>(z),
-        )
+        VelocityVector3::from_meter_per_second(x, y, z)
     }
     fn velocity_euler_angle(&self) -> EulerAngle {
         self.vel.into()
     }
-    fn acceleration(&self) -> Vector3<Acceleration> {
+    fn acceleration(&self) -> AccelerationVector3 {
         let (x, y, z) = self.acc.xyz();
-        Vector3::<_>::new(
-            Acceleration::new::<meter_per_second_squared>(x),
-            Acceleration::new::<meter_per_second_squared>(y),
-            Acceleration::new::<meter_per_second_squared>(z),
-        )
+        AccelerationVector3::from_meter_per_second_squared(x, y, z)
     }
     fn acceleration_euler_angle(&self) -> EulerAngle {
         self.acc.into()
@@ -144,22 +132,14 @@ impl Into<Rotation3> for EulerAngle {
     }
 }
 
-impl Pt3D<Length> for crate::ffi::t3Df {
-    fn point(&self) -> Point3<Length> {
-        Point3::new(
-            Length::new::<meter>(self.x),
-            Length::new::<meter>(self.y),
-            Length::new::<meter>(self.z),
-        )
+impl Pt3D for crate::ffi::t3Df {
+    fn point(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.x, self.y, self.z)
     }
 }
-impl Pt3D<Length> for crate::ffi::t3Dd {
-    fn point(&self) -> Point3<Length> {
-        Point3::new(
-            Length::new::<meter>(self.x),
-            Length::new::<meter>(self.y),
-            Length::new::<meter>(self.z),
-        )
+impl Pt3D for crate::ffi::t3Dd {
+    fn point(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.x, self.y, self.z)
     }
 }
 

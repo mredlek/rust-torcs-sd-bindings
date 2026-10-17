@@ -168,7 +168,7 @@ impl TryFrom<i32> for DriverType {
 
 pub trait CarRef<'track> {
     fn index(&self) -> i32;
-    fn location_world(&self) -> Point2<Length64>;
+    fn location_world(&self) -> Length64Point2;
     fn name(&self) -> &'track CStr;
     fn teamname(&self) -> &'track CStr;
     fn carname(&self) -> &'track CStr;
@@ -198,14 +198,14 @@ pub trait CarRef<'track> {
     fn scheduled_event_time(&self) -> Time64;
     fn penalty_time(&self) -> Time;
 
-    fn position_dyn(&self) -> Point3<Length>;
+    fn position_dyn(&self) -> LengthPoint3;
     fn roll(&self) -> Angle;
     fn pitch(&self) -> Angle;
     fn yaw(&self) -> Angle;
     fn yaw_rate(&self) -> Angle;
-    fn speed(&self) -> Vector3<Velocity>;
-    fn accel(&self) -> Vector3<Acceleration>;
-    fn speed_global(&self) -> Vector3<Velocity>;
+    fn speed(&self) -> VelocityVector3;
+    fn accel(&self) -> AccelerationVector3;
+    fn speed_global(&self) -> VelocityVector3;
 
     //private
     fn corner(&self, corner: CarCorner) -> impl Posd;
@@ -216,11 +216,8 @@ impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
         self.0.index
     }
 
-    fn location_world(&self) -> Point2<Length64> {
-        point!(
-            Length64::new::<meter>(self.0.posX),
-            Length64::new::<meter>(self.0.posY),
-        )
+    fn location_world(&self) -> Length64Point2 {
+        Length64Point2::from_meter(self.0.posX, self.0.posY)
     }
 
     fn name(&self) -> &'track CStr {
@@ -342,7 +339,7 @@ impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
     fn penalty_time(&self) -> Time {
         Time::new::<second>(self.0.race.penaltyTime)
     }
-    fn position_dyn(&self) -> Point3<Length> {
+    fn position_dyn(&self) -> LengthPoint3 {
         self.0.pub_.DynGC.point()
     }
     fn roll(&self) -> Angle {
@@ -357,13 +354,13 @@ impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
     fn yaw_rate(&self) -> Angle {
         self.0.pub_.DynGC.velocity_euler_angle().yaw()
     }
-    fn speed(&self) -> Vector3<Velocity> {
+    fn speed(&self) -> VelocityVector3 {
         self.0.pub_.DynGC.velocity()
     }
-    fn accel(&self) -> Vector3<Acceleration> {
+    fn accel(&self) -> AccelerationVector3 {
         self.0.pub_.DynGC.acceleration()
     }
-    fn speed_global(&self) -> Vector3<Velocity> {
+    fn speed_global(&self) -> VelocityVector3 {
         self.0.pub_.DynGCg.velocity()
     }
     fn corner(&self, corner: CarCorner) -> impl Posd {

@@ -148,13 +148,13 @@ pub trait TrackSeg<'track>: Sized {
     fn start_width(&self) -> Length;
     fn end_width(&self) -> Length;
     fn length_from_start(&self) -> Length;
-    fn center(&self) -> Point3<Length>;
-    fn vertex(&self, corner: SegmentCorner) -> Point3<Length>;
+    fn center(&self) -> LengthPoint3;
+    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3;
     fn angle(&self, corner: SegmentAngle) -> Angle;
     fn kz_long_constant(&self) -> Length;
     fn kz_width_constant(&self) -> Length;
     fn kyl(&self) -> Length;
-    fn right_side_normal(&self) -> Vector3<Length>;
+    fn right_side_normal(&self) -> AccelerationVector3;
     fn env_index(&self) -> i32;
     fn race_info(&self) -> RaceInfo;
     fn surface(&self) -> impl Surface<'track>;
@@ -190,8 +190,8 @@ pub trait Track<'track> {
     fn seg(&self) -> impl TrackSeg<'track>;
     //fn surfaces(&self) -> List<impl Surface<'track>>
 
-    fn min(&self) -> Point3<Length>;
-    fn max(&self) -> Point3<Length>;
+    fn min(&self) -> LengthPoint3;
+    fn max(&self) -> LengthPoint3;
     //fn graphic(*self) -> impl GraphicInfo<'track>;
     //fn track_georeference(&self) -> impl GeoRefference<'track>;
 }
@@ -259,19 +259,15 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         Length::new::<meter>(self.0.lgfromstart)
     }
 
-    fn center(&self) -> Point3<Length> {
-        Point3::new(
-            Length::new::<meter>(self.0.center.x),
-            Length::new::<meter>(self.0.center.y),
-            Length::new::<meter>(self.0.center.z),
-        )
+    fn center(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.0.center.x, self.0.center.y, self.0.center.z)
     }
 
-    fn vertex(&self, corner: SegmentCorner) -> Point3<Length> {
-        Point3::new(
-            Length::new::<meter>(self.0.vertex[corner as i32 as usize].x),
-            Length::new::<meter>(self.0.vertex[corner as i32 as usize].y),
-            Length::new::<meter>(self.0.vertex[corner as i32 as usize].z),
+    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3 {
+        LengthPoint3::from_meter(
+            self.0.vertex[corner as i32 as usize].x,
+            self.0.vertex[corner as i32 as usize].y,
+            self.0.vertex[corner as i32 as usize].z,
         )
     }
 
@@ -291,11 +287,11 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         Length::new::<meter>(self.0.Kyl)
     }
 
-    fn right_side_normal(&self) -> Vector3<Length> {
-        Vector3::new(
-            Length::new::<meter>(self.0.rgtSideNormal.x),
-            Length::new::<meter>(self.0.rgtSideNormal.y),
-            Length::new::<meter>(self.0.rgtSideNormal.z),
+    fn right_side_normal(&self) -> AccelerationVector3 {
+        AccelerationVector3::from_meter_per_second_squared(
+            self.0.rgtSideNormal.x,
+            self.0.rgtSideNormal.y,
+            self.0.rgtSideNormal.z,
         )
     }
 
@@ -449,11 +445,11 @@ impl<'track: 'this, 'this> Track<'track> for CTrack<'track, 'this> {
         unsafe { CTrackSeg::from_ptr(self.0.seg) }
     }
 
-    fn min(&self) -> Point3<Length> {
+    fn min(&self) -> LengthPoint3 {
         self.0.min.point()
     }
 
-    fn max(&self) -> Point3<Length> {
+    fn max(&self) -> LengthPoint3 {
         self.0.max.point()
     }
 }
