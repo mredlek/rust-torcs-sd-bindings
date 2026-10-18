@@ -23,8 +23,11 @@ pub struct LengthPoint2(nalgebra::Point2<f32>);
 pub struct Length64Point2(nalgebra::Point2<f64>);
 pub struct LengthPoint3(nalgebra::Point3<f32>);
 pub struct Length64Point3(nalgebra::Point3<f64>);
+pub struct LengthVector2(nalgebra::Vector2<f32>);
+pub struct LengthVector3(nalgebra::Vector3<f32>);
 pub struct VelocityVector3(nalgebra::Vector3<f32>);
 pub struct AccelerationVector3(nalgebra::Vector3<f32>);
+pub struct LengthIsometry2(nalgebra::Isometry2<f32>);
 
 impl LengthPoint2 {
     pub fn from_meter(x: f32, y: f32) -> Self {
@@ -32,6 +35,10 @@ impl LengthPoint2 {
     }
     pub fn from_length(x: Length, y: Length) -> Self {
         Self(NAlgPoint2::new(x.value, y.value))
+    }
+
+    pub fn origin() -> Self {
+        LengthPoint2(NAlgPoint2::origin())
     }
 
     pub fn x(&self) -> Length {
@@ -42,6 +49,17 @@ impl LengthPoint2 {
     }
     pub fn to_raw_nalgebra(&self) -> NAlgPoint2<f32> {
         self.0
+    }
+
+    pub fn with_rotation_angle(&self, angle: Angle) -> LengthIsometry2 {
+        LengthIsometry2(nalgebra::Isometry2::new(
+            self.0 - NAlgPoint2::origin(),
+            angle.value,
+        ))
+    }
+
+    pub fn vector_from_origin(&self) -> LengthVector2 {
+        LengthVector2(self.0 - NAlgPoint2::origin())
     }
 }
 
@@ -80,6 +98,9 @@ impl LengthPoint3 {
     pub fn z(&self) -> Length {
         Length::new::<meter>(self.0.z)
     }
+    pub fn xy(&self) -> LengthPoint2 {
+        LengthPoint2(self.0.xy())
+    }
     pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f32> {
         self.0
     }
@@ -102,7 +123,52 @@ impl Length64Point3 {
     pub fn z(&self) -> Length64 {
         Length64::new::<meter>(self.0.z)
     }
+    pub fn xy(&self) -> Length64Point2 {
+        Length64Point2(self.0.xy())
+    }
     pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f64> {
+        self.0
+    }
+}
+impl LengthVector2 {
+    pub fn from_meter(to_right: f32, forward: f32) -> Self {
+        Self(NAlgVector2::new(to_right, forward))
+    }
+    pub fn from_length(to_right: Length, forward: Length) -> Self {
+        Self(NAlgVector2::new(to_right.value, forward.value))
+    }
+
+    pub fn right(&self) -> Length {
+        Length::new::<meter>(self.0.x)
+    }
+    pub fn forward(&self) -> Length {
+        Length::new::<meter>(self.0.y)
+    }
+    pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
+        self.0
+    }
+}
+impl LengthVector3 {
+    pub fn from_meter(to_right: f32, forward: f32, up: f32) -> Self {
+        Self(NAlgVector3::new(to_right, forward, up))
+    }
+    pub fn from_length(to_right: Length, forward: Length, up: Length) -> Self {
+        Self(NAlgVector3::new(to_right.value, forward.value, up.value))
+    }
+
+    pub fn right(&self) -> Length {
+        Length::new::<meter>(self.0.x)
+    }
+    pub fn forward(&self) -> Length {
+        Length::new::<meter>(self.0.y)
+    }
+    pub fn up(&self) -> Length {
+        Length::new::<meter>(self.0.z)
+    }
+    pub fn right_forward(&self) -> LengthVector2 {
+        LengthVector2(self.0.xy())
+    }
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
         self.0
     }
 }

@@ -1,9 +1,12 @@
-use std::ops::Mul;
+use std::{cell::LazyCell, ops::Mul};
 
 use uom::ConstZero;
 
 use crate::{
-    c_api::track::{SegmentAngle, TrackRelativeSide, TrackSeg, TrkLocPos},
+    c_api::track::{
+        SegmentAngle, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegStraight, TrkLocPos,
+        TrkLocPosCorner, TrkLocPosStraight,
+    },
     prelude::*,
 };
 
@@ -14,25 +17,42 @@ pub trait RobotToolsTrackSegExt {
 }
 
 impl RobotTools {
-    pub fn track_get_width<'track>(this: &impl TrackSeg<'track>, to_start: Length) -> Length {
+    pub fn track_get_width_corner<'track, const DIRECTION: i8>(
+        this: &impl TrackSegCorner<'track, DIRECTION>,
+        arc_to_start: Angle,
+    ) -> Length {
+        this.start_width() + arc_to_start.value * this.kyl()
+    }
+    pub fn track_get_width_straight<'track>(
+        this: &impl TrackSegStraight<'track>,
+        to_start: Length,
+    ) -> Length {
         this.start_width() + to_start * this.kyl().value
+    }
+
+    fn track_get_width_location<'track>(pos: &impl TrkLocPos<'track>) -> Length {
+        match pos.seg_type() {
+            crate::c_api::track::TrackSegType::Right(pos) => {
+                Self::track_get_width_corner(&pos.seg_corner(), pos.arc_to_start())
+            }
+            crate::c_api::track::TrackSegType::Left(pos) => {
+                Self::track_get_width_corner(&pos.seg_corner(), pos.arc_to_start())
+            }
+            crate::c_api::track::TrackSegType::Straight(pos) => {
+                Self::track_get_width_straight(&pos.seg_straight(), pos.to_start())
+            }
+        }
     }
 
     pub fn track_local_to_global<'track>(
         pos: &impl TrkLocPos<'track>,
         flag: TrackRelativeSide,
     ) -> LengthPoint2 {
-        /*
         let to_right = match flag {
-            TrackRelativeSide::ToLeft => {
-                let width =
-                    Self::track_get_width(&pos.seg(), Length::new::<meter>(pos.to_start().value));
-                width - pos.to_left()
-            }
+            TrackRelativeSide::ToLeft => Self::track_get_width_location(pos) - pos.to_left(),
             TrackRelativeSide::ToRight => pos.to_right(),
             TrackRelativeSide::ToMiddle => {
-                let width = Self::track_get_width(&pos.seg(), pos.to_start());
-                width / 2.0 + pos.to_middle()
+                Self::track_get_width_location(pos) / 2.0 + pos.to_middle()
             }
         };
 
@@ -58,7 +78,7 @@ impl RobotTools {
                     .xy()
                     + Vector2::new(pos.to_start(), Length::ZERO) * start_to_end
             }
-        }*/
+        }
 
         todo!()
     }
