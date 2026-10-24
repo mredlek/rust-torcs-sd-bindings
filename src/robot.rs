@@ -9,7 +9,7 @@ use crate::c_api::car::{CCar, CarControl, CarRef};
 use crate::c_api::raceman::{CSituation, Situation};
 use crate::c_api::robot::{CCarSettings, PitCmdCallbackResult};
 use crate::c_api::string::IntoTorcsOwned;
-use crate::c_api::track::{CTrack, Track};
+use crate::c_api::track::{CTrack, CTrackTypes, Track};
 
 pub struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,
@@ -396,7 +396,7 @@ impl RobotModuleBuilder {
 }
 
 pub trait RobotTypes {
-    type Track<'track: 'this, 'this>: Track<'track>;
+    type Track<'track: 'this, 'this>: Track<'track, CTrackTypes<'this>>;
     type Car<'track: 'this, 'this>: CarRef<'track>;
     type Situation<'track: 'race, 'race: 'this, 'this>: Situation<'track>;
 }
