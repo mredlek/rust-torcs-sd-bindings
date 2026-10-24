@@ -5,6 +5,7 @@ use torcs_sd_bindings::{
     c_api::car::{CarCorner, CarRef},
     prelude::*,
     robot::RobotTypes,
+    robottools::RobotTools,
 };
 
 static STUCK_DELAY: LazyLock<Time> = LazyLock::new(|| Time::new::<second>(2f32));

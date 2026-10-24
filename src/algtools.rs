@@ -1,3 +1,6 @@
+use std::ops::{Add, Shl, ShlAssign};
+
+use nalgebra::Isometry2;
 use uom::ConstZero;
 
 use crate::prelude::*;
@@ -27,7 +30,14 @@ pub struct LengthVector2(nalgebra::Vector2<f32>);
 pub struct LengthVector3(nalgebra::Vector3<f32>);
 pub struct VelocityVector3(nalgebra::Vector3<f32>);
 pub struct AccelerationVector3(nalgebra::Vector3<f32>);
-pub struct LengthIsometry2(nalgebra::Isometry2<f32>);
+pub struct LengthGlobalIsometry2 {
+    offset: nalgebra::Point2<f32>,
+    view_angle: Angle,
+}
+pub struct LengthLocalIsometry2 {
+    offset: nalgebra::Vector2<f32>,
+    view_angle: Angle,
+}
 
 impl LengthPoint2 {
     pub fn from_meter(x: f32, y: f32) -> Self {
@@ -51,11 +61,11 @@ impl LengthPoint2 {
         self.0
     }
 
-    pub fn with_rotation_angle(&self, angle: Angle) -> LengthIsometry2 {
-        LengthIsometry2(nalgebra::Isometry2::new(
-            self.0 - NAlgPoint2::origin(),
-            angle.value,
-        ))
+    pub fn with_rotation_angle(&self, angle: Angle) -> LengthGlobalIsometry2 {
+        LengthGlobalIsometry2 {
+            offset: self.0,
+            view_angle: angle,
+        }
     }
 
     pub fn vector_from_origin(&self) -> LengthVector2 {
@@ -147,6 +157,13 @@ impl LengthVector2 {
     pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
         self.0
     }
+
+    pub fn with_rotation_angle(&self, angle: Angle) -> LengthLocalIsometry2 {
+        LengthLocalIsometry2 {
+            offset: self.0,
+            view_angle: angle,
+        }
+    }
 }
 impl LengthVector3 {
     pub fn from_meter(to_right: f32, forward: f32, up: f32) -> Self {
@@ -212,5 +229,112 @@ impl AccelerationVector3 {
     }
     pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
         self.0
+    }
+}
+
+impl Add<LengthVector2> for LengthPoint2 {
+    type Output = Self;
+
+    fn add(self, rhs: LengthVector2) -> Self::Output {
+        LengthPoint2(self.0 + rhs.0)
+    }
+}
+impl Add<LengthVector3> for LengthPoint3 {
+    type Output = Self;
+
+    fn add(self, rhs: LengthVector3) -> Self::Output {
+        Self(self.0 + rhs.0)
+    }
+}
+
+impl LengthGlobalIsometry2 {
+    pub fn to_point(&self) -> LengthPoint2 {
+        LengthPoint2(self.offset)
+    }
+
+    pub fn localize(&self, relative_to: &LengthGlobalIsometry2) -> LengthLocalIsometry2 {
+        let rotation = Rotation2::new(-relative_to.view_angle.value);
+        LengthLocalIsometry2 {
+            offset: rotation.transform_vector(&(self.offset - relative_to.offset)),
+            view_angle: self.view_angle - relative_to.view_angle,
+        }
+    }
+}
+
+impl LengthLocalIsometry2 {
+    pub fn to_vector(&self) -> LengthVector2 {
+        LengthVector2(self.offset)
+    }
+    /*
+    pub fn globalise(&self, global_start: &LengthIsometry2) -> LengthIsometry2 {
+        let rotation = Rotation2::new(global_start.view_angle.value);
+        let rotated = rotation.transform_vector(&self.offset);
+        LengthIsometry2 {
+            offset: self.offset + rotated,
+            view_angle: self.view_angle + global_start.view_angle,
+        }
+    }*/
+}
+
+impl Shl<LengthVector2> for LengthGlobalIsometry2 {
+    type Output = Self;
+
+    fn shl(self, rhs: LengthVector2) -> Self::Output {
+        LengthGlobalIsometry2 {
+            offset: self.offset
+                + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
+            view_angle: self.view_angle,
+        }
+    }
+}
+impl Shl<Angle> for LengthGlobalIsometry2 {
+    type Output = Self;
+
+    fn shl(self, rhs: Angle) -> Self::Output {
+        LengthGlobalIsometry2 {
+            offset: self.offset,
+            view_angle: self.view_angle + rhs,
+        }
+    }
+}
+impl ShlAssign<LengthVector2> for LengthGlobalIsometry2 {
+    fn shl_assign(&mut self, rhs: LengthVector2) {
+        self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
+    }
+}
+impl ShlAssign<Angle> for LengthGlobalIsometry2 {
+    fn shl_assign(&mut self, rhs: Angle) {
+        self.view_angle += rhs;
+    }
+}
+impl Shl<LengthVector2> for LengthLocalIsometry2 {
+    type Output = Self;
+
+    fn shl(self, rhs: LengthVector2) -> Self::Output {
+        LengthLocalIsometry2 {
+            offset: self.offset
+                + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
+            view_angle: self.view_angle,
+        }
+    }
+}
+impl Shl<Angle> for LengthLocalIsometry2 {
+    type Output = Self;
+
+    fn shl(self, rhs: Angle) -> Self::Output {
+        LengthLocalIsometry2 {
+            offset: self.offset,
+            view_angle: self.view_angle + rhs,
+        }
+    }
+}
+impl ShlAssign<LengthVector2> for LengthLocalIsometry2 {
+    fn shl_assign(&mut self, rhs: LengthVector2) {
+        self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
+    }
+}
+impl ShlAssign<Angle> for LengthLocalIsometry2 {
+    fn shl_assign(&mut self, rhs: Angle) {
+        self.view_angle += rhs;
     }
 }
