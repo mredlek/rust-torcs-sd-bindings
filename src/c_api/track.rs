@@ -168,16 +168,23 @@ pub trait HasTrackTypes<'track> {
 }
 
 macro_rules! tracktype {
-    ($id:ident) => {
-        <<Self as HasTrackTypes<'track>>::TrackTypes as TrackTypes<'track>>::$id
+    ($id:ident :: $tt:ident) => {
+        <<$id as $crate::c_api::track::HasTrackTypes<'track>>::TrackTypes as $crate::c_api::track::TrackTypes<'track>>::$tt
+    };
+    ($id:ident : $tt:ident) => {
+        <$id as $crate::c_api::track::TrackTypes<'track>>::$tt
     };
 }
+
+pub(crate) use tracktype;
 
 pub trait TrackSeg<'track>: HasTrackTypes<'track> + Sized {
     fn name(&self) -> &'track CStr;
     fn id(&self) -> i32;
     fn seg_type_discriminant(&self) -> TrackSegTypeDiscriminant;
-    fn seg_type(&self) -> TrackSegType<tracktype!(SegmentCorner), tracktype!(SegmentStraight)>;
+    fn seg_type(
+        &self,
+    ) -> TrackSegType<tracktype!(Self::SegmentCorner), tracktype!(Self::SegmentStraight)>;
     fn seg_type2(&self) -> TrackSegType2;
     fn style(&self) -> BorderStyle;
     fn length(&self) -> Length;
@@ -195,8 +202,8 @@ pub trait TrackSeg<'track>: HasTrackTypes<'track> + Sized {
     fn race_info(&self) -> RaceInfo;
     fn surface(&self) -> impl Surface<'track>;
 
-    fn next_trackseg(&self) -> Option<tracktype!(SegmentUnknown)>;
-    fn prev_trackseg(&self) -> Option<tracktype!(SegmentUnknown)>;
+    fn next_trackseg(&self) -> Option<tracktype!(Self::SegmentUnknown)>;
+    fn prev_trackseg(&self) -> Option<tracktype!(Self::SegmentUnknown)>;
     fn left_trackseg(&self) -> Option<Self>;
     fn right_trackseg(&self) -> Option<Self>;
 }
@@ -224,7 +231,7 @@ pub trait Track<'track>: HasTrackTypes<'track> {
     fn length(&self) -> f32;
     fn width(&self) -> f32;
     //fn pits(&self) -> f32;
-    fn seg(&self) -> tracktype!(SegmentUnknown);
+    fn seg(&self) -> tracktype!(Self::SegmentUnknown);
     //fn surfaces(&self) -> List<impl Surface<'track>>
 
     fn min(&self) -> LengthPoint3;
@@ -234,28 +241,30 @@ pub trait Track<'track>: HasTrackTypes<'track> {
 }
 
 pub trait TrkLocPos<'track>: HasTrackTypes<'track> {
-    fn seg(&self) -> tracktype!(SegmentUnknown);
+    fn seg(&self) -> tracktype!(Self::SegmentUnknown);
     fn type_(&self) -> LocPosType;
     fn raw_to_start(&self) -> f32; //< Distance to right side of segment (+ to inside of track - to outside)
     fn to_right(&self) -> Length; //< Distance to right side of segment (+ to inside of track - to outside)
     fn to_middle(&self) -> Length; //< Distance to middle of segment (+ to left - to right)
     fn to_left(&self) -> Length; //< Distance to left side of segment (+ to inside of track - to outside)
 
-    fn seg_type(&self) -> TrackSegType<tracktype!(TrkLocPosCorner), tracktype!(TrkLocPosStraight)>;
+    fn seg_type(
+        &self,
+    ) -> TrackSegType<tracktype!(Self::TrkLocPosCorner), tracktype!(Self::TrkLocPosStraight)>;
 }
 
 pub trait TrkLocPosStraight<'track>: TrkLocPos<'track> + HasTrackTypes<'track> {
     fn to_start(&self) -> Length {
         Length::new::<meter>(self.raw_to_start())
     }
-    fn seg_straight(&self) -> tracktype!(SegmentStraight);
+    fn seg_straight(&self) -> tracktype!(Self::SegmentStraight);
 }
 
 pub trait TrkLocPosCorner<'track>: TrkLocPos<'track> + HasTrackTypes<'track> {
     fn arc_to_start(&self) -> Angle {
         Angle::new::<radian>(self.raw_to_start())
     }
-    fn seg_corner(&self) -> tracktype!(SegmentCorner);
+    fn seg_corner(&self) -> tracktype!(Self::SegmentCorner);
 }
 
 impl<'track: 'this, 'this> HasTrackTypes<'track> for CTrackSeg<'track, 'this> {

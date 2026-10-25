@@ -3,7 +3,7 @@ use std::ops::{Add, Shl, ShlAssign};
 use nalgebra::Isometry2;
 use uom::ConstZero;
 
-use crate::prelude::*;
+use crate::{c_api::track::TrackSegTypeDiscriminant, prelude::*};
 
 /*
 pub trait NAlgebraPointExt2<Uom> {
@@ -68,6 +68,13 @@ impl LengthPoint2 {
         }
     }
 
+    pub fn midpoint(this: &LengthPoint2, other: &LengthPoint2) -> LengthPoint2 {
+        LengthPoint2(NAlgPoint2::new(
+            f32::midpoint(this.0.x, other.0.x),
+            f32::midpoint(this.0.y, other.0.y),
+        ))
+    }
+
     pub fn vector_from_origin(&self) -> LengthVector2 {
         LengthVector2(self.0 - NAlgPoint2::origin())
     }
@@ -97,6 +104,13 @@ impl LengthPoint3 {
     }
     pub fn from_length(x: Length, y: Length, z: Length) -> Self {
         Self(NAlgPoint3::new(x.value, y.value, z.value))
+    }
+    pub fn midpoint(this: &LengthPoint3, other: &LengthPoint3) -> LengthPoint3 {
+        LengthPoint3(NAlgPoint3::new(
+            f32::midpoint(this.0.x, other.0.x),
+            f32::midpoint(this.0.y, other.0.y),
+            f32::midpoint(this.0.z, other.0.z),
+        ))
     }
 
     pub fn x(&self) -> Length {
@@ -261,10 +275,49 @@ impl LengthGlobalIsometry2 {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+pub enum AngleDirection {
+    Clockwise,
+    AntiClockwise,
+}
+
+impl AngleDirection {
+    pub const RIGHT: Self = AngleDirection::AntiClockwise;
+    pub const LEFT: Self = AngleDirection::Clockwise;
+}
+
+impl TryFrom<TrackSegTypeDiscriminant> for AngleDirection {
+    type Error = ();
+
+    fn try_from(value: TrackSegTypeDiscriminant) -> Result<Self, Self::Error> {
+        match value {
+            TrackSegTypeDiscriminant::Right => Ok(AngleDirection::RIGHT),
+            TrackSegTypeDiscriminant::Left => Ok(AngleDirection::LEFT),
+            TrackSegTypeDiscriminant::Straight => Err(()),
+        }
+    }
+}
+
 impl LengthLocalIsometry2 {
     pub fn to_vector(&self) -> LengthVector2 {
         LengthVector2(self.offset)
     }
+
+    pub fn norm(&self) -> Length {
+        Length::new::<meter>(self.offset.norm())
+    }
+
+    pub fn angle(&self, direction: AngleDirection) -> Angle {
+        Angle::new::<radian>(f32::atan2(
+            self.offset.y
+                * match direction {
+                    AngleDirection::Clockwise => -1.0f32,
+                    AngleDirection::AntiClockwise => 1.0f32,
+                },
+            self.offset.x,
+        ))
+    }
+
     /*
     pub fn globalise(&self, global_start: &LengthIsometry2) -> LengthIsometry2 {
         let rotation = Rotation2::new(global_start.view_angle.value);
