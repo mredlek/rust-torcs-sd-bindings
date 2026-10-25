@@ -396,7 +396,7 @@ impl RobotModuleBuilder {
 }
 
 pub trait RobotTypes {
-    type Track<'track: 'this, 'this>: Track<'track, CTrackTypes<'this>>;
+    type Track<'track: 'this, 'this>: Track<'track>;
     type Car<'track: 'this, 'this>: CarRef<'track>;
     type Situation<'track: 'race, 'race: 'this, 'this>: Situation<'track>;
 }
