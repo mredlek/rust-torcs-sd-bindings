@@ -9,11 +9,17 @@ use std::{
 use uom::ConstZero;
 
 use crate::{
-    algtools::{LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2}, c_api::{
-        car::DriverType::Robot, track::{
-            LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2, TrackTypes, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight, tracktype,
+    algtools::{LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2},
+    c_api::{
+        car::DriverType::Robot,
+        track::{
+            tracktype, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide, TrackSeg,
+            TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2, TrackTypes, TrkLocPos,
+            TrkLocPosCorner, TrkLocPosStraight,
         },
-    }, ffi::tTrkLocPos, prelude::*,
+    },
+    ffi::tTrkLocPos,
+    prelude::*,
 };
 
 pub struct RobotTools<'track, TTrackTypes: TrackTypes<'track>>(PhantomData<&'track TTrackTypes>);
@@ -131,8 +137,9 @@ impl<'track, TTrackTypes: TrackTypes<'track>> RobotTools<'track, TTrackTypes> {
         nearby_seg: TTrackTypes::SegmentUnknown,
         loc_pos_type: LocPosType,
     ) -> Option<SegmentLineFromStart<'track, TTrackTypes>> {
-        let found_seg = self.find_track_segment(&this, nearby_seg)?;
-        Some(found_seg.set_type(loc_pos_type))
+        let mut found_seg = self.find_track_segment(&this, nearby_seg)?;
+        found_seg.set_type(loc_pos_type);
+        Some(found_seg)
     }
 
     fn find_track_segment(
@@ -291,55 +298,80 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
         true
     }
 
-    fn move_to_main(&mut self)
-    {
-        match self.segment.seg_type2() {
-            crate::c_api::track::TrackSegType2::Main => 
-            crate::c_api::track::TrackSegType2::LeftSide => todo!(),
-            crate::c_api::track::TrackSegType2::RightSide => todo!(),
-            crate::c_api::track::TrackSegType2::LeftBorder => todo!(),
-            crate::c_api::track::TrackSegType2::RightBorder => todo!(),
-        }
-    }
-
-    fn move_left_to_main(&mut self)
-    {
-
-    }
-
-
-    /*
-    fn set_type(&self, new_type: LocPosType) -> Option<Self> {
-        todo!()
-
-        let mut side_segment = self.segment;
-        let mut target_to_right = self.to_right;
-        if target_to_right < Length::ZERO {
-            while target_to_right < Length::ZERO {
-                let Some(next) = side_segment.right_trackseg() else {
-                    return None;
-                };
-                target_to_right += RobotTools::width_at_fraction(&next, self.fraction);
-                side_segment = next;
+    fn move_to_main(&mut self) -> bool {
+        while self.segment.seg_type2().to_side() == TrackRelativeSide::ToRight {
+            if !self.move_left() {
+                break;
             }
-        } else {
-            loop {
-                let segment_width = RobotTools::width_at_fraction(&side_segment, found_seg.fraction);
-                if target_to_right > segment_width {
-                    target_to_right -= segment_width;
+        }
+        while self.segment.seg_type2().to_side() == TrackRelativeSide::ToLeft {
+            if !self.move_right() {
+                break;
+            }
+        }
+        self.segment.seg_type2() == TrackSegType2::Main
+    }
+
+    fn set_type(&mut self, new_type: LocPosType) {
+        if self.loc_pos_type == new_type {
+            return;
+        }
+        match self.loc_pos_type {
+            LocPosType::Main => {}
+            LocPosType::Segment => {
+                self.move_to_main();
+            }
+            LocPosType::Track => {
+                self.move_to_main();
+                let mut next = self.segment.left_trackseg();
+                while let Some(next_segment) = next {
+                    self.reduce_left(&next_segment);
+                    next = next_segment.left_trackseg();
                 }
-                let Some(next) = side_segment.left_trackseg() else {
-                    return None;
-                };
-                side_segment = next;
+                next = self.segment.right_trackseg();
+                while let Some(next_segment) = next {
+                    self.reduce_right(&next_segment);
+                    next = next_segment.right_trackseg();
+                }
             }
         }
-        // We found the exact Vector
-        todo!()
-    }*/
+        self.loc_pos_type = new_type;
+        match self.loc_pos_type {
+            LocPosType::Main => {}
+            LocPosType::Segment => {
+                while self.to_left < Length::ZERO {
+                    if !self.move_right() {
+                        break;
+                    }
+                }
+                while self.to_right < Length::ZERO {
+                    if !self.move_left() {
+                        break;
+                    }
+                }
+            }
+            LocPosType::Track => {
+                let mut next = self.segment.left_trackseg();
+                while let Some(next_segment) = next {
+                    self.extend_left(&next_segment);
+                    next = next_segment.left_trackseg();
+                }
+                next = self.segment.right_trackseg();
+                while let Some(next_segment) = next {
+                    self.extend_right(&next_segment);
+                    next = next_segment.right_trackseg();
+                }
+            }
+        }
+    }
 }
 
-impl TrackSegType2
-{
-    pub fn 
+impl TrackSegType2 {
+    pub fn to_side(&self) -> TrackRelativeSide {
+        match self {
+            TrackSegType2::Main => TrackRelativeSide::ToMiddle,
+            TrackSegType2::LeftBorder | TrackSegType2::LeftSide => TrackRelativeSide::ToLeft,
+            TrackSegType2::RightBorder | TrackSegType2::RightSide => TrackRelativeSide::ToRight,
+        }
+    }
 }
