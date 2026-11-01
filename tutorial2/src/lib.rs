@@ -6,7 +6,7 @@ use torcs_sd_bindings::{
         car::CarControl,
         robot::{CCarSettings, PitCmdCallbackResult},
     },
-    robot::{Robot, RobotTypes},
+    robot::Robot,
 };
 
 #[allow(dead_code)]
@@ -14,7 +14,7 @@ struct Tutorial2 {}
 
 torcs_sd_bindings::robotmodule!(tutorial2: crate::Tutorial2);
 
-impl<RT: RobotTypes> Robot<RT> for Tutorial2 {
+impl Robot for Tutorial2 {
     type ModuleData<'module> = ();
     type SharedTrackData<'module: 'track, 'track> = ();
 
@@ -24,57 +24,89 @@ impl<RT: RobotTypes> Robot<RT> for Tutorial2 {
 
     type RaceData<'module: 'track, 'track: 'race, 'race> = ();
 
-    fn init_module<'module>(
+    fn init_module<
+        'module: 'call,
+        'call,
+        RT: torcs_sd_bindings::robot::RobotTypesModule<'module> + 'call,
+    >(
+        _types: &'call RT,
         builder: &mut torcs_sd_bindings::robot::RobotModuleBuilder,
         _arena: &'module Bump,
     ) -> Self::ModuleData<'module> {
         builder
-            .add_fixed_robot(String::from("toturial 2a"), String::from("Tutorial 2A"))
+            .add_fixed_robot(String::from("toturial 1a"), String::from("Tutorial 1A"))
             .expect("Create robot succeeded");
         ()
     }
 
-    fn new_track<'module: 'track, 'track: 'this, 'this>(
+    fn new_track<
+        'module: 'track,
+        'track: 'call,
+        'call,
+        RT: torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>,
+    >(
+        _types: &'call RT,
         _shared_track: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
-        _track: RT::Track<'track, 'this>,
-        _car_handle: RT::Car<'track, 'this>,
-        _s: RT::Situation<'track, 'this, 'this>,
+        _track: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Track,
+        _car_handle: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Car,
+        _s: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::TrackSituation,
         _arena: &'track Bump,
     ) -> (Self::TrackData<'module, 'track>, Option<CCarSettings>) {
         ((), None)
     }
 
-    fn new_race<'module: 'track, 'track: 'race, 'race: 'this, 'this>(
+    fn new_race<
+        'module: 'track,
+        'track: 'race,
+        'race: 'call,
+        'call,
+        RT: torcs_sd_bindings::robot::RobotTypesRace<'module, 'track, 'race>,
+    >(
+        _types: &'call RT,
         _shared_race: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        _track_data: &'this mut Self::TrackData<'module, 'track>,
-        _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        _module_data: &mut Self::ModuleData<'module>,
-        _car: RT::Car<'track, 'this>,
-        _s: RT::Situation<'track, 'race, 'this>,
+        _track_data: &'call mut Self::TrackData<'module, 'track>,
+        _shared_track_data: &'call mut Option<Self::SharedTrackData<'module, 'track>>,
+        _module_data: &'call mut Self::ModuleData<'module>,
+        _car: RT::Car,
+        _s: RT::RaceSituation,
         _arena: &'track Bump,
     ) -> Self::RaceData<'module, 'track, 'race> {
     }
 
-    fn end_race<'module: 'track, 'track: 'race, 'race: 'this, 'this>(
+    fn end_race<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: torcs_sd_bindings::robot::RobotTypesRace<'module, 'track, 'race>,
+    >(
+        _types: &RT,
         _race_data: Self::RaceData<'module, 'track, 'race>,
         _shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
         _track_data: &mut Self::TrackData<'module, 'track>,
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
-        _car: RT::Car<'track, 'this>,
-        _s: RT::Situation<'track, 'race, 'this>,
+        _car: RT::Car,
+        _s: RT::RaceSituation,
     ) {
     }
 
-    fn drive<'module: 'track, 'track: 'race, 'race: 'this, 'this>(
+    fn drive<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: torcs_sd_bindings::robot::RobotTypesRace<'module, 'track, 'race>,
+    >(
+        _types: &RT,
         _race_data: &mut Self::RaceData<'module, 'track, 'race>,
         _shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
         _track_data: &mut Self::TrackData<'module, 'track>,
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
-        _car: RT::Car<'track, 'this>,
-        _s: RT::Situation<'track, 'race, 'this>,
+        _car: RT::Car,
+        _s: RT::RaceSituation,
     ) -> CarControl {
         let mut res = CarControl::default();
         res.brake_cmd = 1.0f32;
@@ -90,14 +122,21 @@ impl<RT: RobotTypes> Robot<RT> for Tutorial2 {
     ) {
     }
 
-    fn pit_cmd<'module: 'track, 'track: 'race, 'race: 'this, 'this>(
+    fn pit_cmd<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: torcs_sd_bindings::robot::RobotTypesRace<'module, 'track, 'race>,
+    >(
+        _types: &RT,
         _race_data: &'this mut Self::RaceData<'module, 'track, 'race>,
         _shared_race_data: &'this mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
         _track_data: &mut Self::TrackData<'module, 'track>,
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
-        _car: RT::Car<'track, 'this>,
-        _s: RT::Situation<'track, 'race, 'this>,
+        _car: RT::Car,
+        _s: RT::RaceSituation,
     ) -> ((), PitCmdCallbackResult) {
         ((), PitCmdCallbackResult::ReturnImmidiately)
     }

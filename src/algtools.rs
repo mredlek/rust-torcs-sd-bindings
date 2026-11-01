@@ -28,6 +28,7 @@ pub struct LengthPoint3(nalgebra::Point3<f32>);
 pub struct Length64Point3(nalgebra::Point3<f64>);
 pub struct LengthVector2(nalgebra::Vector2<f32>);
 pub struct LengthVector3(nalgebra::Vector3<f32>);
+pub struct VelocityVector2(nalgebra::Vector2<f32>);
 pub struct VelocityVector3(nalgebra::Vector3<f32>);
 pub struct AccelerationVector3(nalgebra::Vector3<f32>);
 pub struct LengthGlobalIsometry2 {
@@ -203,6 +204,27 @@ impl LengthVector3 {
         self.0
     }
 }
+impl VelocityVector2 {
+    pub fn from_meter_per_second(x: f32, y: f32) -> Self {
+        Self(nalgebra::Vector2::new(x, y))
+    }
+    pub fn from_velocity(x: Velocity, y: Velocity) -> Self {
+        Self(nalgebra::Vector2::new(x.value, y.value))
+    }
+
+    pub fn x(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.x)
+    }
+    pub fn y(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.y)
+    }
+    pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
+        self.0
+    }
+    pub fn speed(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.norm())
+    }
+}
 impl VelocityVector3 {
     pub fn from_meter_per_second(x: f32, y: f32, z: f32) -> Self {
         Self(nalgebra::Vector3::new(x, y, z))
@@ -217,11 +239,17 @@ impl VelocityVector3 {
     pub fn y(&self) -> Velocity {
         Velocity::new::<meter_per_second>(self.0.y)
     }
+    pub fn xy(&self) -> VelocityVector2 {
+        VelocityVector2(self.0.xy())
+    }
     pub fn z(&self) -> Velocity {
         Velocity::new::<meter_per_second>(self.0.z)
     }
     pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
         self.0
+    }
+    pub fn speed(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.0.norm())
     }
 }
 impl AccelerationVector3 {

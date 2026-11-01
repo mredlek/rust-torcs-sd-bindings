@@ -1,6 +1,10 @@
 use std::{ffi::CStr, marker::PhantomData};
 
+use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
 use crate::c_api::tgf::{DynPt, Posd};
+use crate::c_api::track::{
+    tracktype, CTrack, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
+};
 use crate::prelude::*;
 use bitflags::bitflags;
 use derive_more::TryFrom;
@@ -136,14 +140,11 @@ impl Into<crate::ffi::tCarCtrl> for CarControl {
     }
 }
 
-pub struct CCar<'track: 'this, 'this>(&'this crate::ffi::tCarElt, PhantomData<&'track ()>);
+pub struct CCar<'track>(*const crate::ffi::tCarElt, PhantomData<&'track ()>);
 
-impl<'track: 'this, 'this> CCar<'track, 'this> {
-    pub unsafe fn from(f: &'this crate::ffi::tCarElt) -> Self {
-        CCar(f, PhantomData)
-    }
+impl<'track> CCar<'track> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tCarElt) -> Self {
-        CCar(unsafe { &*f }, PhantomData)
+        CCar(f, PhantomData)
     }
 }
 
@@ -167,6 +168,8 @@ impl TryFrom<i32> for DriverType {
 }
 
 pub trait CarRef<'track> {
+    type Track: Track<'track>;
+
     fn index(&self) -> i32;
     fn location_world(&self) -> Length64Point2;
     fn name(&self) -> &'track CStr;
@@ -208,22 +211,65 @@ pub trait CarRef<'track> {
     fn speed_global(&self) -> VelocityVector3;
 
     //private
+
     fn corner(&self, corner: CarCorner) -> impl Posd;
+    fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown);
 }
 
-impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
+pub trait CarPrivate<'track> {
+    type Car: CarRef<'track>;
+
+    fn params_handle(&self);
+    fn car_handle(&self);
+    fn driver_index(&self) -> usize;
+    fn mod_name(&self) -> &CStr;
+    fn wheel(&self, corner: CarCorner);
+    fn corner(&self, corner: CarCorner) -> LengthGlobalIsometry2;
+    fn gear(&self) -> i32;
+    fn fuel(&self) -> Volume;
+    fn engine_rpm(&self) -> AngularVelocity;
+    fn engine_rpm_redline(&self) -> AngularVelocity;
+    fn engine_rpm_max(&self) -> AngularVelocity;
+    fn engine_rpm_tq(&self) -> Torque;
+    fn engine_rpm_power(&self) -> Power;
+    fn gear_ratio(&self) -> f32;
+    fn gear_nb(&self) -> usize;
+    fn gear_offset(&self) -> usize;
+    fn skid(&self, corner: CarCorner) -> f32;
+    fn reaction(&self, corner: CarCorner) -> f32;
+    fn collision(&self) -> i32;
+    fn sim_collision(&self) -> i32;
+    fn smoke(&self) -> f32;
+    fn normal(&self) -> AccelerationVector3;
+    fn collpos(&self) -> VelocityVector3;
+    fn dammage(&self) -> i32;
+    fn debug(&self) -> i32;
+    fn collision_state(&self);
+    fn local_pressure(&self) -> Pressure;
+    fn rep_cmd_max_clicks(&self) -> i32;
+    fn brake_repartition_cmd(&self) -> i32;
+    fn other_surface_contribution(&self, corner: CarCorner) -> f32;
+    fn other_surface_seg(
+        &self,
+        corner: CarCorner,
+    ) -> tracktype!(<Self::Car as CarRef<'track>>::Track;;SegmentUnknown);
+}
+
+impl<'track> CarRef<'track> for CCar<'track> {
+    type Track = CTrack<'track>;
+
     fn index(&self) -> i32 {
-        self.0.index
+        unsafe { *self.0 }.index
     }
 
     fn location_world(&self) -> Length64Point2 {
-        Length64Point2::from_meter(self.0.posX, self.0.posY)
+        Length64Point2::from_meter(unsafe { *self.0 }.posX, unsafe { *self.0 }.posY)
     }
 
     fn name(&self) -> &'track CStr {
         unsafe {
             std::mem::transmute(
-                CStr::from_bytes_with_nul(bytemuck::cast_slice(self.0.info.name.as_slice()))
+                CStr::from_bytes_with_nul(bytemuck::cast_slice((*self.0).info.name.as_slice()))
                     .expect("Null terminated string"),
             )
         }
@@ -231,139 +277,143 @@ impl<'track: 'this, 'this> CarRef<'track> for CCar<'track, 'this> {
 
     fn teamname(&self) -> &'track CStr {
         CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
-            std::mem::transmute::<_, &'track [_]>(self.0.info.teamname.as_slice())
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.teamname.as_slice())
         }))
         .expect("Null terminated string")
     }
     fn carname(&self) -> &'track CStr {
         CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
-            std::mem::transmute::<_, &'track [_]>(self.0.info.carName.as_slice())
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.carName.as_slice())
         }))
         .expect("Null terminated string")
     }
     fn category(&self) -> &'track CStr {
         CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
-            std::mem::transmute::<_, &'track [_]>(self.0.info.category.as_slice())
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.category.as_slice())
         }))
         .expect("Null terminated string")
     }
     fn race_number(&self) -> i32 {
-        self.0.info.raceNumber
+        unsafe { *self.0 }.info.raceNumber
     }
     fn race_rank(&self) -> i32 {
-        self.0.info.startRank
+        unsafe { *self.0 }.info.startRank
     }
     fn driver_type(&self) -> DriverType {
-        DriverType::try_from(self.0.info.driverType).expect("driver_type out of range")
+        DriverType::try_from(unsafe { *self.0 }.info.driverType).expect("driver_type out of range")
     }
     fn skill_level(&self) -> i32 {
-        self.0.info.skillLevel
+        unsafe { *self.0 }.info.skillLevel
     }
 
     fn best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.bestLapTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.bestLapTime)
     }
 
     fn commit_best_lap_time(&self) -> bool {
-        self.0.race.commitBestLapTime
+        unsafe { *self.0 }.race.commitBestLapTime
     }
 
     fn delta_best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.deltaBestLapTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.deltaBestLapTime)
     }
 
     fn cur_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.curLapTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.curLapTime)
     }
 
     fn last_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.lastLapTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.lastLapTime)
     }
 
     fn cur_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.curTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.curTime)
     }
 
     fn top_speed(&self) -> Velocity {
-        Velocity::new::<meter_per_second>(self.0.race.topSpeed)
+        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.topSpeed)
     }
 
     fn current_min_speed_for_lap(&self) -> Velocity {
-        Velocity::new::<meter_per_second>(self.0.race.currentMinSpeedForLap)
+        Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.currentMinSpeedForLap)
     }
 
     fn laps(&self) -> i32 {
-        self.0.race.laps
+        unsafe { *self.0 }.race.laps
     }
 
     fn nb_pit_stops(&self) -> i32 {
-        self.0.race.nbPitStops
+        unsafe { *self.0 }.race.nbPitStops
     }
 
     fn remaining_laps(&self) -> i32 {
-        self.0.race.remainingLaps
+        unsafe { *self.0 }.race.remainingLaps
     }
 
     fn pos(&self) -> i32 {
-        self.0.race.pos
+        unsafe { *self.0 }.race.pos
     }
 
     fn time_behind_leader(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.timeBehindLeader)
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindLeader)
     }
 
     fn laps_behind_leader(&self) -> i32 {
-        self.0.race.lapsBehindLeader
+        unsafe { *self.0 }.race.lapsBehindLeader
     }
 
     fn time_behind_prev(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.timeBehindPrev)
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindPrev)
     }
 
     fn time_before_next(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.timeBeforeNext)
+        Time64::new::<second>(unsafe { *self.0 }.race.timeBeforeNext)
     }
 
     fn dist_raced(&self) -> Length {
-        Length::new::<meter>(self.0.race.distRaced)
+        Length::new::<meter>(unsafe { *self.0 }.race.distRaced)
     }
 
     fn dist_from_start_line(&self) -> Length {
-        Length::new::<meter>(self.0.race.distFromStartLine)
+        Length::new::<meter>(unsafe { *self.0 }.race.distFromStartLine)
     }
 
     fn scheduled_event_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.race.scheduledEventTime)
+        Time64::new::<second>(unsafe { *self.0 }.race.scheduledEventTime)
     }
 
     fn penalty_time(&self) -> Time {
-        Time::new::<second>(self.0.race.penaltyTime)
+        Time::new::<second>(unsafe { *self.0 }.race.penaltyTime)
     }
     fn position_dyn(&self) -> LengthPoint3 {
-        self.0.pub_.DynGC.point()
+        unsafe { *self.0 }.pub_.DynGC.point()
     }
     fn roll(&self) -> Angle {
-        self.0.pub_.DynGC.euler_angle().roll()
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().roll()
     }
     fn pitch(&self) -> Angle {
-        self.0.pub_.DynGC.euler_angle().pitch()
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().pitch()
     }
     fn yaw(&self) -> Angle {
-        self.0.pub_.DynGC.euler_angle().yaw()
+        unsafe { *self.0 }.pub_.DynGC.euler_angle().yaw()
     }
     fn yaw_rate(&self) -> Angle {
-        self.0.pub_.DynGC.velocity_euler_angle().yaw()
+        unsafe { *self.0 }.pub_.DynGC.velocity_euler_angle().yaw()
     }
     fn speed(&self) -> VelocityVector3 {
-        self.0.pub_.DynGC.velocity()
+        unsafe { *self.0 }.pub_.DynGC.velocity()
     }
     fn accel(&self) -> AccelerationVector3 {
-        self.0.pub_.DynGC.acceleration()
+        unsafe { *self.0 }.pub_.DynGC.acceleration()
     }
     fn speed_global(&self) -> VelocityVector3 {
-        self.0.pub_.DynGCg.velocity()
+        unsafe { *self.0 }.pub_.DynGCg.velocity()
     }
     fn corner(&self, corner: CarCorner) -> impl Posd {
-        self.0.priv_.corner[corner as i32 as usize]
+        unsafe { *self.0 }.priv_.corner[corner as i32 as usize]
+    }
+
+    fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown) {
+        CTrkLocPos::new(unsafe { *self.0 }.pub_.trkPos)
     }
 }

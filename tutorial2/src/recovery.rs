@@ -2,10 +2,14 @@ use std::{marker::PhantomData, sync::LazyLock};
 use strum::IntoEnumIterator;
 
 use torcs_sd_bindings::{
-    c_api::car::{CarCorner, CarRef},
+    c_api::{
+        car::{CarControl, CarCorner, CarRef},
+        tgf::Posd,
+        track::{LocPosType, TrkLocPos as _},
+    },
     prelude::*,
-    robot::RobotTypes,
-    robottools::RobotTools,
+    robot::RobotTypesRace,
+    robottools::{get_robottools, RobotTools},
 };
 
 static STUCK_DELAY: LazyLock<Time> = LazyLock::new(|| Time::new::<second>(2f32));
@@ -16,10 +20,10 @@ static NEAR_BARRIER: LazyLock<Length> = LazyLock::new(|| Length::new::<meter>(2f
 static TURNING_SPACE: LazyLock<Length> = LazyLock::new(|| Length::new::<meter>(2f32));
 
 struct BarrierClearance {
-    left: f64,
-    right: f64,
-    front: f64,
-    rear: f64,
+    left: Length,
+    right: Length,
+    front: Length,
+    rear: Length,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -37,32 +41,47 @@ struct Recovery {
 impl BarrierClearance {
     fn new() -> Self {
         BarrierClearance {
-            left: f64::MAX,
-            right: f64::MAX,
-            front: f64::MAX,
-            rear: f64::MAX,
+            left: Length::new::<meter>(f32::MAX),
+            right: Length::new::<meter>(f32::MAX),
+            front: Length::new::<meter>(f32::MAX),
+            rear: Length::new::<meter>(f32::MAX),
         }
     }
 
-    fn minimum(&self) -> f64 {
-        f64::min(self.left, self.right)
+    fn minimum(&self) -> Length {
+        Length::min(self.left, self.right)
     }
-    fn measure_clearance<'track: 'race, 'race: 'this, 'this, RT: RobotTypes>(
-        car: &RT::Car<'track, 'this>,
+    fn measure_clearance<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: RobotTypesRace<'module, 'track, 'race>,
+    >(
+        _types: &'this RT,
+        car: &'this RT::Car,
     ) -> BarrierClearance {
         let mut res = Self::new();
-        for corner in CarCorner::iter() {
-            let corner = car.corner(corner);
-            /*RtTrackGlobal2Local(car->_trkPos.seg, car->_corner_x(i),
-                car->_corner_y(i), &corner, TR_LPOS_TRACK);
-            clearance.left = std::min(clearance.left, double(corner.toLeft));
-            clearance.right = std::min(clearance.right, double(corner.toRight));
-            const double space = std::min(corner.toLeft, corner.toRight);
-            if (i == FRNT_LFT || i == FRNT_RGT) {
-                clearance.front = std::min(clearance.front, space);
-            } else {
-                clearance.rear = std::min(clearance.rear, space);
-            }*/
+        for corner_item in CarCorner::iter() {
+            let corner = car.corner(corner_item);
+            let corner_point = LengthPoint2::from_meter(corner.xyz().0, corner.xyz().1);
+            if let Some(local) = get_robottools(_types).track_global_to_local(
+                corner_point,
+                car.trkpos().seg(),
+                LocPosType::Track,
+            ) {
+                res.left = res.left.min(local.to_left());
+                res.right = res.left.min(local.to_right());
+                let space = local.to_left().min(local.to_right());
+                match corner_item {
+                    CarCorner::FrontRight | CarCorner::FrontLeft => {
+                        res.front = res.front.min(space);
+                    }
+                    CarCorner::RearRight | CarCorner::RearLeft => {
+                        res.rear = res.rear.min(space);
+                    }
+                }
+            }
         }
         res
     }
@@ -79,19 +98,44 @@ impl Recovery {
     fn reset(&self, time: Time64) {
         todo!()
     }
-    fn drive<'track: 'race, 'race: 'this, 'this, RT: RobotTypes>(
+    fn drive<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: RobotTypesRace<'module, 'track, 'race>,
+    >(
         &self,
-        car: &RT::Car<'track, 'this>,
-        situation: &RT::Situation<'track, 'race, 'this>,
+        car: &RT::Car,
+        situation: &RT::RaceSituation,
     ) {
         todo!()
     }
-    fn move_slowly<'track: 'race, 'race: 'this, 'this, RT: RobotTypes>(
-        car: &RT::Car<'track, 'this>,
+    fn move_slowly<
+        'module: 'track,
+        'track: 'race,
+        'race: 'this,
+        'this,
+        RT: RobotTypesRace<'module, 'track, 'race>,
+    >(
+        car: &RT::Car,
         direction: i32,
         steer: f64,
-    ) {
-        todo!()
+    ) -> CarControl {
+        let mut control = CarControl::default();
+        if (direction as f32 * car.speed().x()) < Velocity::new::<meter_per_second>(-0.3) {
+            control.brake_cmd = 0.8f32;
+            control.gear = car.gear();
+            return control;
+        }
+        control.steer = steer.clamp(-1f64, 1f64) as f32;
+        control.gear = direction as i8;
+        if car.speed().xy().speed() > Velocity::new::<meter_per_second>(3.0f32) {
+            control.brake_cmd = 0.3f32;
+        } else {
+            control.accel_cmd = 0.3f32;
+        }
+        control
     }
 }
 

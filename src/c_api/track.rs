@@ -1,4 +1,4 @@
-use crate::{c_api::tgf::Pt3D, prelude::*};
+use crate::{c_api::tgf::Pt3D, ffi::tTrkLocPos, prelude::*};
 use bitflags::bitflags;
 use derive_more::TryFrom;
 use std::{ffi::CStr, marker::PhantomData};
@@ -96,55 +96,53 @@ bitflags! {
     }
 }
 
-pub(crate) struct CSurface<'track: 'this, 'this>(
-    &'this crate::ffi::tTrackSurface,
-    PhantomData<&'track ()>,
-);
+pub struct CSurface<'track>(*const crate::ffi::tTrackSurface, PhantomData<&'track ()>);
 
 //struct CTrackTypes<'track: 'this, 'this>(PhantomData<(&'track (), &'this ())>);
-pub(crate) struct CTrackTypes<'this>(PhantomData<&'this ()>);
+pub struct CTrackTypes;
 
-impl<'track: 'this, 'this> TrackTypes<'track> for CTrackTypes<'this> {
-    type SegmentUnknown = CTrackSeg<'track, 'this>;
+impl<'track> TrackTypes<'track> for CTrackTypes {
+    type SegmentUnknown = CTrackSeg<'track>;
 
-    type SegmentStraight = CTrackSeg<'track, 'this>;
+    type SegmentStraight = CTrackSeg<'track>;
 
-    type SegmentCorner = CTrackSeg<'track, 'this>;
+    type SegmentCorner = CTrackSeg<'track>;
 
-    type TrkLocPosUnknown = CTrkLocPos<'track, 'this>;
+    type TrkLocPosUnknown = CTrkLocPos<'track>;
 
-    type TrkLocPosStraight = CTrkLocPos<'track, 'this>;
+    type TrkLocPosStraight = CTrkLocPos<'track>;
 
-    type TrkLocPosCorner = CTrkLocPos<'track, 'this>;
+    type TrkLocPosCorner = CTrkLocPos<'track>;
+
+    type Surface = CSurface<'track>;
 }
 
 #[derive(Copy, Clone)]
-pub(crate) struct CTrack<'track: 'this, 'this>(&'this crate::ffi::tTrack, PhantomData<&'track ()>);
+pub struct CTrack<'track>(*const crate::ffi::tTrack, PhantomData<&'track ()>);
 
 #[derive(Copy, Clone)]
-pub(crate) struct CTrackSeg<'track: 'this, 'this>(
-    &'this crate::ffi::tTrackSeg,
-    PhantomData<&'track ()>,
-);
+pub struct CTrackSeg<'track>(*const crate::ffi::tTrackSeg, PhantomData<&'track ()>);
 
 #[derive(Copy, Clone, Debug)]
-pub(crate) struct CTrkLocPos<'track: 'this, 'this>(
-    &'this crate::ffi::tTrkLocPos,
-    PhantomData<&'track ()>,
-);
+pub struct CTrkLocPos<'track>(crate::ffi::tTrkLocPos, PhantomData<&'track ()>);
 
-impl<'track: 'this, 'this> CTrack<'track, 'this> {
+impl<'track> CTrack<'track> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tTrack) -> Self {
-        CTrack(unsafe { &*f }, PhantomData)
+        CTrack(f, PhantomData)
     }
 }
-impl<'track: 'this, 'this> CTrackSeg<'track, 'this> {
+impl<'track> CTrackSeg<'track> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tTrackSeg) -> Self {
-        CTrackSeg(unsafe { &*f }, PhantomData)
+        CTrackSeg(f, PhantomData)
+    }
+}
+impl<'track> CTrkLocPos<'track> {
+    pub fn new(val: crate::ffi::tTrkLocPos) -> Self {
+        CTrkLocPos(val, PhantomData)
     }
 }
 
-pub trait Surface<'track> {
+pub trait Surface<'track>: HasTrackTypes<'track> {
     fn material(&self) -> &'track CStr;
     fn friction(&self) -> f32;
     fn rebound(&self) -> f32;
@@ -161,6 +159,7 @@ pub trait TrackTypes<'track>: Sized {
     type TrkLocPosUnknown: TrkLocPos<'track, TrackTypes = Self>;
     type TrkLocPosStraight: TrkLocPosStraight<'track, TrackTypes = Self>;
     type TrkLocPosCorner: TrkLocPosCorner<'track, TrackTypes = Self>;
+    type Surface: Surface<'track, TrackTypes = Self>;
 }
 
 pub trait HasTrackTypes<'track> {
@@ -168,10 +167,10 @@ pub trait HasTrackTypes<'track> {
 }
 
 macro_rules! tracktype {
-    ($id:ident :: $tt:ident) => {
+    ($id:ty ;; $tt:ident) => {
         <<$id as $crate::c_api::track::HasTrackTypes<'track>>::TrackTypes as $crate::c_api::track::TrackTypes<'track>>::$tt
     };
-    ($id:ident : $tt:ident) => {
+    ($id:ty ; $tt:ident) => {
         <$id as $crate::c_api::track::TrackTypes<'track>>::$tt
     };
 }
@@ -184,7 +183,7 @@ pub trait TrackSeg<'track>: HasTrackTypes<'track> + Sized {
     fn seg_type_discriminant(&self) -> TrackSegTypeDiscriminant;
     fn seg_type(
         &self,
-    ) -> TrackSegType<tracktype!(Self::SegmentCorner), tracktype!(Self::SegmentStraight)>;
+    ) -> TrackSegType<tracktype!(Self;;SegmentCorner), tracktype!(Self;;SegmentStraight)>;
     fn seg_type2(&self) -> TrackSegType2;
     fn style(&self) -> BorderStyle;
     fn length(&self) -> Length;
@@ -200,10 +199,10 @@ pub trait TrackSeg<'track>: HasTrackTypes<'track> + Sized {
     fn right_side_normal(&self) -> AccelerationVector3;
     fn env_index(&self) -> i32;
     fn race_info(&self) -> RaceInfo;
-    fn surface(&self) -> impl Surface<'track>;
+    fn surface(&self) -> tracktype!(Self;;Surface);
 
-    fn next_trackseg(&self) -> Option<tracktype!(Self::SegmentUnknown)>;
-    fn prev_trackseg(&self) -> Option<tracktype!(Self::SegmentUnknown)>;
+    fn next_trackseg(&self) -> Option<tracktype!(Self;;SegmentUnknown)>;
+    fn prev_trackseg(&self) -> Option<tracktype!(Self;;SegmentUnknown)>;
     fn left_trackseg(&self) -> Option<Self>;
     fn right_trackseg(&self) -> Option<Self>;
 }
@@ -231,7 +230,7 @@ pub trait Track<'track>: HasTrackTypes<'track> {
     fn length(&self) -> f32;
     fn width(&self) -> f32;
     //fn pits(&self) -> f32;
-    fn seg(&self) -> tracktype!(Self::SegmentUnknown);
+    fn seg(&self) -> tracktype!(Self;;SegmentUnknown);
     //fn surfaces(&self) -> List<impl Surface<'track>>
 
     fn min(&self) -> LengthPoint3;
@@ -241,7 +240,7 @@ pub trait Track<'track>: HasTrackTypes<'track> {
 }
 
 pub trait TrkLocPos<'track>: HasTrackTypes<'track> {
-    fn seg(&self) -> tracktype!(Self::SegmentUnknown);
+    fn seg(&self) -> tracktype!(Self;;SegmentUnknown);
     fn type_(&self) -> LocPosType;
     fn raw_to_start(&self) -> f32; //< Distance to right side of segment (+ to inside of track - to outside)
     fn to_right(&self) -> Length; //< Distance to right side of segment (+ to inside of track - to outside)
@@ -250,53 +249,52 @@ pub trait TrkLocPos<'track>: HasTrackTypes<'track> {
 
     fn seg_type(
         &self,
-    ) -> TrackSegType<tracktype!(Self::TrkLocPosCorner), tracktype!(Self::TrkLocPosStraight)>;
+    ) -> TrackSegType<tracktype!(Self;;TrkLocPosCorner), tracktype!(Self;;TrkLocPosStraight)>;
 }
 
 pub trait TrkLocPosStraight<'track>: TrkLocPos<'track> + HasTrackTypes<'track> {
     fn to_start(&self) -> Length {
         Length::new::<meter>(self.raw_to_start())
     }
-    fn seg_straight(&self) -> tracktype!(Self::SegmentStraight);
+    fn seg_straight(&self) -> tracktype!(Self;;SegmentStraight);
 }
 
 pub trait TrkLocPosCorner<'track>: TrkLocPos<'track> + HasTrackTypes<'track> {
     fn arc_to_start(&self) -> Angle {
         Angle::new::<radian>(self.raw_to_start())
     }
-    fn seg_corner(&self) -> tracktype!(Self::SegmentCorner);
+    fn seg_corner(&self) -> tracktype!(Self;;SegmentCorner);
 }
 
-impl<'track: 'this, 'this> HasTrackTypes<'track> for CTrackSeg<'track, 'this> {
-    type TrackTypes = CTrackTypes<'this>;
+impl<'track> HasTrackTypes<'track> for CTrackSeg<'track> {
+    type TrackTypes = CTrackTypes;
 }
-impl<'track: 'this, 'this> HasTrackTypes<'track> for CTrkLocPos<'track, 'this> {
-    type TrackTypes = CTrackTypes<'this>;
-}
-
-impl<'track: 'this, 'this> HasTrackTypes<'track> for CTrack<'track, 'this> {
-    type TrackTypes = CTrackTypes<'this>;
+impl<'track> HasTrackTypes<'track> for CTrkLocPos<'track> {
+    type TrackTypes = CTrackTypes;
 }
 
-impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
+impl<'track> HasTrackTypes<'track> for CTrack<'track> {
+    type TrackTypes = CTrackTypes;
+}
+
+impl<'track> TrackSeg<'track> for CTrackSeg<'track> {
     fn name(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.name) }
+        &unsafe { CStr::from_ptr((*self.0).name) }
     }
 
     fn id(&self) -> i32 {
-        self.0.id
+        unsafe { *self.0 }.id
     }
 
     fn seg_type_discriminant(&self) -> TrackSegTypeDiscriminant {
-        TrackSegTypeDiscriminant::try_from(self.0.type_).expect("segment type out of range")
+        TrackSegTypeDiscriminant::try_from(unsafe { *self.0 }.type_)
+            .expect("segment type out of range")
     }
 
     fn seg_type(
         &self,
-    ) -> TrackSegType<
-        <CTrackTypes<'this> as TrackTypes<'track>>::SegmentCorner,
-        <CTrackTypes<'this> as TrackTypes<'track>>::SegmentStraight,
-    > {
+    ) -> TrackSegType<tracktype!(CTrackTypes;SegmentCorner), tracktype!(CTrackTypes;SegmentStraight)>
+    {
         match self.seg_type_discriminant() {
             TrackSegTypeDiscriminant::Left => TrackSegType::Corner(self.clone()),
             TrackSegTypeDiscriminant::Straight => TrackSegType::Straight(self.clone()),
@@ -304,77 +302,77 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         }
     }
     fn seg_type2(&self) -> TrackSegType2 {
-        TrackSegType2::try_from(self.0.type2).expect("segment type2 out of range")
+        TrackSegType2::try_from(unsafe { *self.0 }.type2).expect("segment type2 out of range")
     }
 
     fn style(&self) -> BorderStyle {
-        BorderStyle::try_from(self.0.type_).expect("border style out of range")
+        BorderStyle::try_from(unsafe { *self.0 }.type_).expect("border style out of range")
     }
 
     fn length(&self) -> Length {
-        Length::new::<meter>(self.0.length)
+        Length::new::<meter>(unsafe { *self.0 }.length)
     }
 
     fn width(&self) -> Length {
-        Length::new::<meter>(self.0.width)
+        Length::new::<meter>(unsafe { *self.0 }.width)
     }
 
     fn start_width(&self) -> Length {
-        Length::new::<meter>(self.0.startWidth)
+        Length::new::<meter>(unsafe { *self.0 }.startWidth)
     }
 
     fn end_width(&self) -> Length {
-        Length::new::<meter>(self.0.endWidth)
+        Length::new::<meter>(unsafe { *self.0 }.endWidth)
     }
 
     fn length_from_start(&self) -> Length {
-        Length::new::<meter>(self.0.lgfromstart)
+        Length::new::<meter>(unsafe { *self.0 }.lgfromstart)
     }
 
     fn vertex(&self, corner: SegmentCorner) -> LengthPoint3 {
         LengthPoint3::from_meter(
-            self.0.vertex[corner as i32 as usize].x,
-            self.0.vertex[corner as i32 as usize].y,
-            self.0.vertex[corner as i32 as usize].z,
+            unsafe { *self.0 }.vertex[corner as i32 as usize].x,
+            unsafe { *self.0 }.vertex[corner as i32 as usize].y,
+            unsafe { *self.0 }.vertex[corner as i32 as usize].z,
         )
     }
 
     fn angle(&self, corner: SegmentAngle) -> Angle {
-        Angle::new::<radian>(self.0.angle[corner as i32 as usize])
+        Angle::new::<radian>(unsafe { *self.0 }.angle[corner as i32 as usize])
     }
 
     fn kz_long_constant(&self) -> Length {
-        Length::new::<meter>(self.0.Kzl)
+        Length::new::<meter>(unsafe { *self.0 }.Kzl)
     }
 
     fn kz_width_constant(&self) -> Length {
-        Length::new::<meter>(self.0.Kzw)
+        Length::new::<meter>(unsafe { *self.0 }.Kzw)
     }
 
     fn kyl(&self) -> Length {
-        Length::new::<meter>(self.0.Kyl)
+        Length::new::<meter>(unsafe { *self.0 }.Kyl)
     }
 
     fn right_side_normal(&self) -> AccelerationVector3 {
         AccelerationVector3::from_meter_per_second_squared(
-            self.0.rgtSideNormal.x,
-            self.0.rgtSideNormal.y,
-            self.0.rgtSideNormal.z,
+            unsafe { *self.0 }.rgtSideNormal.x,
+            unsafe { *self.0 }.rgtSideNormal.y,
+            unsafe { *self.0 }.rgtSideNormal.z,
         )
     }
 
     fn env_index(&self) -> i32 {
-        self.0.envIndex
+        unsafe { *self.0 }.envIndex
     }
 
     fn race_info(&self) -> RaceInfo {
-        RaceInfo::from_bits_truncate(self.0.raceInfo)
+        RaceInfo::from_bits_truncate(unsafe { *self.0 }.raceInfo)
     }
 
-    fn surface(&self) -> impl Surface<'track> {
+    fn surface(&self) -> tracktype!(Self;;Surface) {
         CSurface::from(unsafe {
-            std::mem::transmute::<_, CSurface<'track, 'this>>(
-                self.0
+            std::mem::transmute::<_, CSurface<'track>>(
+                (*self.0)
                     .surface
                     .as_ref()
                     .expect("Track segment always has a surface"),
@@ -382,18 +380,18 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
         })
     }
 
-    fn next_trackseg(&self) -> Option<<CTrackTypes<'this> as TrackTypes<'track>>::SegmentUnknown> {
+    fn next_trackseg(&self) -> Option<<CTrackTypes as TrackTypes<'track>>::SegmentUnknown> {
         unsafe {
-            self.0
+            (*self.0)
                 .next
                 .as_ref()
                 .map(|next| CTrackSeg(next, PhantomData))
         }
     }
 
-    fn prev_trackseg(&self) -> Option<<CTrackTypes<'this> as TrackTypes<'track>>::SegmentUnknown> {
+    fn prev_trackseg(&self) -> Option<<CTrackTypes as TrackTypes<'track>>::SegmentUnknown> {
         unsafe {
-            self.0
+            (*self.0)
                 .prev
                 .as_ref()
                 .map(|next| CTrackSeg(next, PhantomData))
@@ -401,132 +399,136 @@ impl<'track: 'this, 'this> TrackSeg<'track> for CTrackSeg<'track, 'this> {
     }
 
     fn left_trackseg(&self) -> Option<Self> {
-        unsafe {
-            self.0.__bindgen_anon_1.side[crate::ffi::LEFT as usize]
-                .as_ref()
-                .map(|next| CTrackSeg(next, PhantomData))
-        }
+        Some(unsafe { (*self.0).__bindgen_anon_1.side[crate::ffi::LEFT as usize] })
+            .filter(|p| !p.is_null())
+            .map(|next| CTrackSeg(next, PhantomData))
     }
 
     fn right_trackseg(&self) -> Option<Self> {
-        unsafe {
-            self.0.__bindgen_anon_1.side[crate::ffi::RIGHT as usize]
-                .as_ref()
-                .map(|next| CTrackSeg(next, PhantomData))
-        }
+        Some(unsafe { (*self.0).__bindgen_anon_1.side[crate::ffi::RIGHT as usize] })
+            .filter(|p| !p.is_null())
+            .map(|next| CTrackSeg(next, PhantomData))
     }
 }
 
-impl<'track: 'this, 'this> TrackSegStraight<'track> for CTrackSeg<'track, 'this> {}
-impl<'track: 'this, 'this> TrackSegCorner<'track> for CTrackSeg<'track, 'this> {
+impl<'track> TrackSegStraight<'track> for CTrackSeg<'track> {}
+impl<'track> TrackSegCorner<'track> for CTrackSeg<'track> {
     fn center(&self) -> LengthPoint3 {
-        LengthPoint3::from_meter(self.0.center.x, self.0.center.y, self.0.center.z)
+        LengthPoint3::from_meter(
+            unsafe { *self.0 }.center.x,
+            unsafe { *self.0 }.center.y,
+            unsafe { *self.0 }.center.z,
+        )
     }
 
     fn radius(&self) -> Length {
-        Length::new::<meter>(self.0.radius)
+        Length::new::<meter>(unsafe { *self.0 }.radius)
     }
 
     fn radius_right(&self) -> Length {
-        Length::new::<meter>(self.0.radiusr)
+        Length::new::<meter>(unsafe { *self.0 }.radiusr)
     }
 
     fn radius_left(&self) -> Length {
-        Length::new::<meter>(self.0.radiusl)
+        Length::new::<meter>(unsafe { *self.0 }.radiusl)
     }
 
     fn arc(&self) -> Angle {
-        Angle::new::<radian>(self.0.arc)
+        Angle::new::<radian>(unsafe { *self.0 }.arc)
     }
 }
 
-impl<'track: 'this, 'this> Surface<'track> for CSurface<'track, 'this> {
+impl<'track> HasTrackTypes<'track> for CSurface<'track> {
+    type TrackTypes = CTrackTypes;
+}
+
+impl<'track> Surface<'track> for CSurface<'track> {
     fn material(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.material) }
+        &unsafe { CStr::from_ptr((*self.0).material) }
     }
 
     fn friction(&self) -> f32 {
-        self.0.kFriction
+        unsafe { *self.0 }.kFriction
     }
 
     fn rebound(&self) -> f32 {
-        self.0.kRebound
+        unsafe { *self.0 }.kRebound
     }
 
     fn roll_res(&self) -> f32 {
-        self.0.kRollRes
+        unsafe { *self.0 }.kRollRes
     }
 
     fn roughness(&self) -> Length {
-        Length::new::<meter>(self.0.kRoughness)
+        Length::new::<meter>(unsafe { *self.0 }.kRoughness)
     }
 
     fn rough_wave_len(&self) -> Length {
-        Length::new::<meter>(self.0.kRoughWaveLen)
+        Length::new::<meter>(unsafe { *self.0 }.kRoughWaveLen)
     }
 
     fn dammage(&self) -> f32 {
-        self.0.kDammage
+        unsafe { *self.0 }.kDammage
     }
 }
 
-impl<'track: 'this, 'this> Track<'track> for CTrack<'track, 'this> {
+impl<'track> Track<'track> for CTrack<'track> {
     fn name(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.name) }
+        &unsafe { CStr::from_ptr((*self.0).name) }
     }
 
     fn author(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.author) }
+        &unsafe { CStr::from_ptr((*self.0).author) }
     }
 
     fn filename(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.filename) }
+        &unsafe { CStr::from_ptr((*self.0).filename) }
     }
 
     fn internalname(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.internalname) }
+        &unsafe { CStr::from_ptr((*self.0).internalname) }
     }
 
     fn caterogy(&self) -> &'track CStr {
-        &unsafe { CStr::from_ptr(self.0.category) }
+        &unsafe { CStr::from_ptr((*self.0).category) }
     }
 
     fn nseg(&self) -> i32 {
-        self.0.nseg
+        unsafe { *self.0 }.nseg
     }
 
     fn version(&self) -> i32 {
-        self.0.version
+        unsafe { *self.0 }.version
     }
 
     fn length(&self) -> f32 {
-        self.0.length
+        unsafe { *self.0 }.length
     }
 
     fn width(&self) -> f32 {
-        self.0.width
+        unsafe { *self.0 }.width
     }
 
     /*fn pits(&self) -> impl PitInfo<'track> {
-        self.0.pits
+        unsafe{*self.0}.pits
     }*/
 
-    fn seg(&self) -> <CTrackTypes<'this> as TrackTypes<'track>>::SegmentUnknown {
-        unsafe { CTrackSeg::from_ptr(self.0.seg) }
+    fn seg(&self) -> tracktype!(CTrackTypes ; SegmentUnknown) {
+        unsafe { CTrackSeg::from_ptr((*self.0).seg) }
     }
 
     fn min(&self) -> LengthPoint3 {
-        self.0.min.point()
+        unsafe { *self.0 }.min.point()
     }
 
     fn max(&self) -> LengthPoint3 {
-        self.0.max.point()
+        unsafe { *self.0 }.max.point()
     }
 }
 
-impl<'track: 'this, 'this> TrkLocPos<'track> for CTrkLocPos<'track, 'this> {
-    fn seg(&self) -> <CTrackTypes<'this> as TrackTypes<'track>>::SegmentUnknown {
-        CTrackSeg(unsafe { &*self.0.seg }, PhantomData)
+impl<'track> TrkLocPos<'track> for CTrkLocPos<'track> {
+    fn seg(&self) -> tracktype!(CTrackTypes ; SegmentUnknown) {
+        CTrackSeg(self.0.seg, PhantomData)
     }
 
     fn type_(&self) -> LocPosType {
@@ -552,8 +554,8 @@ impl<'track: 'this, 'this> TrkLocPos<'track> for CTrkLocPos<'track, 'this> {
     fn seg_type(
         &self,
     ) -> TrackSegType<
-        <CTrackTypes<'this> as TrackTypes<'track>>::TrkLocPosCorner,
-        <CTrackTypes<'this> as TrackTypes<'track>>::TrkLocPosStraight,
+        tracktype!(CTrackTypes;TrkLocPosCorner),
+        tracktype!(CTrackTypes;TrkLocPosStraight),
     > {
         let disc = self.seg().seg_type_discriminant();
         match disc {
@@ -564,15 +566,15 @@ impl<'track: 'this, 'this> TrkLocPos<'track> for CTrkLocPos<'track, 'this> {
     }
 }
 
-impl<'track: 'this, 'this> TrkLocPosCorner<'track> for CTrkLocPos<'track, 'this> {
-    fn seg_corner(&self) -> <CTrackTypes<'this> as TrackTypes<'track>>::SegmentStraight {
-        CTrackSeg(unsafe { &*self.0.seg }, PhantomData)
+impl<'track> TrkLocPosCorner<'track> for CTrkLocPos<'track> {
+    fn seg_corner(&self) -> tracktype!(CTrackTypes;SegmentStraight) {
+        CTrackSeg(self.0.seg, PhantomData)
     }
 }
 
-impl<'track: 'this, 'this> TrkLocPosStraight<'track> for CTrkLocPos<'track, 'this> {
-    fn seg_straight(&self) -> <CTrackTypes<'this> as TrackTypes<'track>>::SegmentStraight {
-        CTrackSeg(unsafe { &*self.0.seg }, PhantomData)
+impl<'track> TrkLocPosStraight<'track> for CTrkLocPos<'track> {
+    fn seg_straight(&self) -> tracktype!(CTrackTypes ; SegmentStraight) {
+        CTrackSeg(self.0.seg, PhantomData)
     }
 }
 

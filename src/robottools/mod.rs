@@ -6,6 +6,7 @@ use std::{
     ops::{Mul, Range},
 };
 
+use getset::{CopyGetters, Getters};
 use uom::ConstZero;
 
 use crate::{
@@ -13,13 +14,14 @@ use crate::{
     c_api::{
         car::DriverType::Robot,
         track::{
-            tracktype, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide, TrackSeg,
-            TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2, TrackTypes, TrkLocPos,
-            TrkLocPosCorner, TrkLocPosStraight,
+            tracktype, HasTrackTypes, LocPosType, SegmentAngle, SegmentCorner, Track,
+            TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType,
+            TrackSegType2, TrackTypes, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight,
         },
     },
     ffi::tTrkLocPos,
     prelude::*,
+    robot::{RobotTypesRace, RobotTypesTrack},
 };
 
 pub struct RobotTools<'track, TTrackTypes: TrackTypes<'track>>(PhantomData<&'track TTrackTypes>);
@@ -33,17 +35,34 @@ enum SegmentLookup<'track, TTrackTypes: TrackTypes<'track>> {
     Greater(TTrackTypes::SegmentUnknown),
 }
 
-#[derive(Copy, Clone, Debug)]
-struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
+#[derive(Copy, Clone, Debug, Getters, CopyGetters)]
+pub struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
+    #[getset(get = "pub")]
     segment: TTrackTypes::SegmentUnknown,
+    #[getset(get_copy = "pub")]
     loc_pos_type: LocPosType,
+    #[getset(get_copy = "pub")]
     fraction: f32,
+    #[getset(get_copy = "pub")]
     to_middle: Length,
+    #[getset(get_copy = "pub")]
     to_left: Length,
+    #[getset(get_copy = "pub")]
     to_right: Length,
 }
 
-impl<'track, TTrackTypes: TrackTypes<'track>> RobotTools<'track, TTrackTypes> {
+pub fn get_robottools<
+    'module: 'track,
+    'track: 'race,
+    'race,
+    RT: RobotTypesRace<'module, 'track, 'race>,
+>(
+    _types: &RT,
+) -> RobotTools<'track, <RT::Track as HasTrackTypes<'track>>::TrackTypes> {
+    RobotTools(PhantomData)
+}
+
+impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, TTrackTypes> {
     pub fn new(_track: impl Track<'track>) -> Self {
         RobotTools(PhantomData)
     }
@@ -248,21 +267,21 @@ impl<'track, TTrackTypes: TrackTypes<'track>> RobotTools<'track, TTrackTypes> {
 }
 
 impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'track, TTrackTypes> {
-    fn extend_left(&mut self, segment: &tracktype!(TTrackTypes:SegmentUnknown)) {
+    fn extend_left(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
         self.to_left -=
             RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
     }
 
-    fn reduce_left(&mut self, segment: &tracktype!(TTrackTypes:SegmentUnknown)) {
+    fn reduce_left(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
         self.to_left +=
             RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
     }
-    fn extend_right(&mut self, segment: &tracktype!(TTrackTypes:SegmentUnknown)) {
+    fn extend_right(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
         self.to_right -=
             RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
     }
 
-    fn reduce_right(&mut self, segment: &tracktype!(TTrackTypes:SegmentUnknown)) {
+    fn reduce_right(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
         self.to_right +=
             RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
     }

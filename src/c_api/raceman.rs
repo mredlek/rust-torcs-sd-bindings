@@ -1,8 +1,12 @@
 use std::marker::PhantomData;
 
 use crate::{
-    c_api::car::{CCar, CarRef, DriverType},
+    c_api::{
+        car::{CCar, CarRef, DriverType},
+        track::{tracktype, CTrackTypes, TrackTypes},
+    },
     prelude::*,
+    robot::{RobotTypesCapi, RobotTypesModule, RobotTypesRace, RobotTypesTrack},
 };
 use bitflags::bitflags;
 
@@ -28,10 +32,52 @@ bitflags! {
     }
 }
 
-pub(crate) struct CSituation<'track: 'race, 'race: 'this, 'this>(
-    &'this crate::ffi::tSituation,
-    PhantomData<(&'track (), &'race ())>,
-);
+pub unsafe trait CallScopable {}
+
+pub struct CallScope<'call, T: CallScopable>(T, PhantomData<&'call ()>);
+
+impl<'call, T: CallScopable> CallScope<'call, T> {
+    pub fn borrow_module<'module: 'call, 'this, RT: RobotTypesModule<'module>>(
+        &'this self,
+        _types: &'call RT,
+    ) -> &'call T
+    where
+        'call: 'this,
+    {
+        unsafe { std::mem::transmute(&self.0) }
+    }
+    pub fn borrow_track<
+        'module: 'track,
+        'track: 'this,
+        'this,
+        RT: RobotTypesTrack<'module, 'track>,
+    >(
+        &'this self,
+        _types: &'call RT,
+    ) -> &'call T
+    where
+        'call: 'this,
+    {
+        unsafe { std::mem::transmute(&self.0) }
+    }
+    pub fn borrow_race<
+        'module: 'track,
+        'track: 'race,
+        'race: 'call,
+        'this,
+        RT: RobotTypesRace<'module, 'track, 'race>,
+    >(
+        &'this self,
+        _types: &'call RT,
+    ) -> &'call T
+    where
+        'call: 'this,
+    {
+        unsafe { std::mem::transmute(&self.0) }
+    }
+}
+
+pub(crate) struct CSituation<'track>(*const crate::ffi::tSituation, PhantomData<&'track ()>);
 
 pub trait RaceAdmInfo {
     fn ncars(&self) -> i32;
@@ -42,13 +88,22 @@ pub trait RaceAdmInfo {
     fn fps(&self) -> u64;
 }
 
-pub trait Situation<'track> {
-    fn race_info(&self) -> impl RaceAdmInfo;
+pub trait TrackSituation<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + ?Sized> {
     fn delta_time(&self) -> Time64;
     fn current_time(&self) -> Time64;
     fn number_of_players(&self) -> i32;
-    fn car<'this>(&'this self, index: usize) -> impl CarRef<'track>;
+    fn car(&self, index: usize) -> RT::Car;
     fn drive_delta_time(&self, driver_type: DriverType) -> Time64;
+}
+
+pub trait RaceSituation<
+    'module: 'track,
+    'track: 'race,
+    'race,
+    RT: RobotTypesRace<'module, 'track, 'race> + ?Sized,
+>
+{
+    fn race_info(&self) -> impl RaceAdmInfo;
 }
 
 impl<'race> RaceAdmInfo for crate::ffi::tRaceAdmInfo {
@@ -77,34 +132,39 @@ impl<'race> RaceAdmInfo for crate::ffi::tRaceAdmInfo {
     }
 }
 
-impl<'track: 'race, 'race: 'this, 'this> Situation<'track> for CSituation<'track, 'race, 'this> {
+impl<'module: 'track, 'track: 'race, 'race> RaceSituation<'module, 'track, 'race, RobotTypesCapi>
+    for CSituation<'track>
+{
     fn race_info(&self) -> impl RaceAdmInfo {
-        self.0.raceInfo
+        unsafe { *self.0 }.raceInfo
     }
-
+}
+impl<'module: 'track, 'track: 'race, 'race: 'call, 'call>
+    TrackSituation<'module, 'track, RobotTypesCapi> for CSituation<'track>
+{
     fn delta_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.deltaTime)
+        Time64::new::<second>(unsafe { *self.0 }.deltaTime)
     }
 
     fn current_time(&self) -> Time64 {
-        Time64::new::<second>(self.0.currentTime)
+        Time64::new::<second>(unsafe { *self.0 }.currentTime)
     }
 
     fn number_of_players(&self) -> i32 {
-        self.0.nbPlayers
+        unsafe { *self.0 }.nbPlayers
     }
 
-    fn car(&self, index: usize) -> impl CarRef<'track> {
-        unsafe { CCar::from_ptr(*self.0.cars.offset(index as isize)) }
+    fn car(&self, index: usize) -> <RobotTypesCapi as RobotTypesTrack<'module, 'track>>::Car {
+        unsafe { CCar::from_ptr(*unsafe { *self.0 }.cars.offset(index as isize)) }
     }
 
     fn drive_delta_time(&self, driver_type: DriverType) -> Time64 {
-        Time64::new::<second>(self.0.driveDeltaTime[driver_type as i32 as usize])
+        Time64::new::<second>(unsafe { *self.0 }.driveDeltaTime[driver_type as i32 as usize])
     }
 }
 
-impl<'track: 'race, 'race: 'this, 'this> CSituation<'track, 'race, 'this> {
+impl<'track> CSituation<'track> {
     pub(crate) unsafe fn from_ptr(ptr: *const crate::ffi::tSituation) -> Self {
-        CSituation(unsafe { &*ptr }, PhantomData)
+        CSituation(ptr, PhantomData)
     }
 }
