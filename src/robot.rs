@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use bumpalo::Bump;
 
-use crate::c_api::car::{CCar, CarControl, CarRef};
+use crate::c_api::car::{CCar, Car, CarControl, CarWithPrivate};
 use crate::c_api::raceman::{CSituation, RaceSituation, TrackSituation};
 use crate::c_api::robot::{CCarSettings, PitCmdCallbackResult};
 use crate::c_api::string::IntoTorcsOwned;
@@ -257,7 +257,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from_ptr(car) },
+            &unsafe { CCar::from_ptr(car) },
             unsafe { CSituation::from_ptr(s) },
             race_arena,
         );
@@ -285,7 +285,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from_ptr(car) },
+            &unsafe { CCar::from_ptr(car) },
             unsafe { CSituation::from_ptr(s) },
         );
     }
@@ -311,7 +311,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from_ptr(car) },
+            &unsafe { CCar::from_ptr(car) },
             unsafe { CSituation::from_ptr(s) },
         );
         (&mut unsafe { *car }).ctrl = drivecmd.into();
@@ -349,7 +349,7 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
             track_data,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            unsafe { CCar::from_ptr(car) },
+            &unsafe { CCar::from_ptr(car) },
             unsafe { CSituation::from_ptr(s) },
         );
         callback_result.into_torcs_pitcmd_result()
@@ -403,7 +403,8 @@ pub trait RobotTypesModule<'module> {}
 
 pub trait RobotTypesTrack<'module: 'track, 'track>: RobotTypesModule<'module> {
     type Track: Track<'track> + 'track;
-    type Car: CarRef<'track, Track = Self::Track>;
+    type Car: Car<'track, Track = Self::Track>;
+    type PrivateCar: CarWithPrivate<'track, Track = Self::Track>;
     type TrackSituation: TrackSituation<'module, 'track, Self>;
 }
 
@@ -419,6 +420,7 @@ impl<'module> RobotTypesModule<'module> for RobotTypesCapi {}
 impl<'module: 'track, 'track> RobotTypesTrack<'module, 'track> for RobotTypesCapi {
     type Track = CTrack<'track>;
     type Car = CCar<'track>;
+    type PrivateCar = CCar<'track>;
     type TrackSituation = CSituation<'track>;
 }
 impl<'module: 'track, 'track: 'race, 'race> RobotTypesRace<'module, 'track, 'race>
@@ -460,15 +462,15 @@ pub trait Robot {
         track_data: &'call mut Self::TrackData<'module, 'track>,
         shared_track_data: &'call mut Option<Self::SharedTrackData<'module, 'track>>,
         module_data: &'call mut Self::ModuleData<'module>,
-        car: RT::Car,
+        car: &'call RT::PrivateCar,
         s: RT::RaceSituation,
         arena: &'track Bump,
     ) -> Self::RaceData<'module, 'track, 'race>;
     fn end_race<
         'module: 'track,
         'track: 'race,
-        'race: 'this,
-        'this,
+        'race: 'call,
+        'call,
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
@@ -477,14 +479,14 @@ pub trait Robot {
         track_data: &mut Self::TrackData<'module, 'track>,
         shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         module_data: &mut Self::ModuleData<'module>,
-        car: RT::Car,
+        car: &'call RT::PrivateCar,
         s: RT::RaceSituation,
     );
     fn drive<
         'module: 'track,
         'track: 'race,
-        'race: 'this,
-        'this,
+        'race: 'call,
+        'call,
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
@@ -493,7 +495,7 @@ pub trait Robot {
         track_data: &mut Self::TrackData<'module, 'track>,
         shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         module_data: &mut Self::ModuleData<'module>,
-        car: RT::Car,
+        car: &'call RT::PrivateCar,
         s: RT::RaceSituation,
     ) -> CarControl;
     fn shutdown<'module: 'track, 'track: 'race, 'race>(
@@ -506,17 +508,17 @@ pub trait Robot {
     fn pit_cmd<
         'module: 'track,
         'track: 'race,
-        'race: 'this,
-        'this,
+        'race: 'call,
+        'call,
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
-        race_data: &'this mut Self::RaceData<'module, 'track, 'race>,
-        shared_race_data: &'this mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
+        race_data: &'call mut Self::RaceData<'module, 'track, 'race>,
+        shared_race_data: &'call mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
         track_data: &mut Self::TrackData<'module, 'track>,
         shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         module_data: &mut Self::ModuleData<'module>,
-        car: RT::Car,
+        car: &'call RT::PrivateCar,
         s: RT::RaceSituation,
     ) -> ((), PitCmdCallbackResult);
 }

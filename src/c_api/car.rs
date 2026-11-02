@@ -1,10 +1,13 @@
+use std::borrow::Borrow as _;
 use std::{ffi::CStr, marker::PhantomData};
 
 use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
+use crate::c_api::raceman::{CallScopable, CallScope};
 use crate::c_api::tgf::{DynPt, Posd};
 use crate::c_api::track::{
-    tracktype, CTrack, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
+    tracktype, CTrack, CTrackSeg, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
 };
+use crate::ffi::tPrivCar;
 use crate::prelude::*;
 use bitflags::bitflags;
 use derive_more::TryFrom;
@@ -142,9 +145,21 @@ impl Into<crate::ffi::tCarCtrl> for CarControl {
 
 pub struct CCar<'track>(*const crate::ffi::tCarElt, PhantomData<&'track ()>);
 
+unsafe impl<'track> CallScopable for CCar<'track> {}
+
 impl<'track> CCar<'track> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tCarElt) -> Self {
         CCar(f, PhantomData)
+    }
+
+    fn to_ref(&self) -> &crate::ffi::tCarElt {
+        unsafe { self.0.as_ref() }.expect("NullreferenceException")
+    }
+    fn ccar_priv_<'this>(&'this self) -> &'this crate::ffi::tPrivCar {
+        &unsafe { self.0.as_ref() }.expect("non zero pointer").priv_
+    }
+    fn ccar_race<'this>(&'this self) -> &'this crate::ffi::tCarRaceInfo {
+        &unsafe { self.0.as_ref() }.expect("non zero pointer").race
     }
 }
 
@@ -167,9 +182,10 @@ impl TryFrom<i32> for DriverType {
     }
 }
 
-pub trait CarRef<'track> {
+pub trait Car<'track> {
     type Track: Track<'track>;
 
+    fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>>;
     fn index(&self) -> i32;
     fn location_world(&self) -> Length64Point2;
     fn name(&self) -> &'track CStr;
@@ -216,23 +232,27 @@ pub trait CarRef<'track> {
     fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown);
 }
 
+pub trait CarWithPrivate<'track>: Car<'track> {
+    fn private(&self) -> CallScope<impl CarPrivate<'track, Car = Self>>;
+}
+
 pub trait CarPrivate<'track> {
-    type Car: CarRef<'track>;
+    type Car: Car<'track>;
 
     fn params_handle(&self);
     fn car_handle(&self);
     fn driver_index(&self) -> usize;
     fn mod_name(&self) -> &CStr;
     fn wheel(&self, corner: CarCorner);
-    fn corner(&self, corner: CarCorner) -> LengthGlobalIsometry2;
+    fn corner(&self, corner: CarCorner) -> impl Posd;
     fn gear(&self) -> i32;
     fn fuel(&self) -> Volume;
     fn engine_rpm(&self) -> AngularVelocity;
     fn engine_rpm_redline(&self) -> AngularVelocity;
     fn engine_rpm_max(&self) -> AngularVelocity;
-    fn engine_rpm_tq(&self) -> Torque;
-    fn engine_rpm_power(&self) -> Power;
-    fn gear_ratio(&self) -> f32;
+    fn engine_rpm_max_tq(&self) -> Torque;
+    fn engine_rpm_max_power(&self) -> Power;
+    fn gear_ratio(&self) -> &[f32];
     fn gear_nb(&self) -> usize;
     fn gear_offset(&self) -> usize;
     fn skid(&self, corner: CarCorner) -> f32;
@@ -252,12 +272,47 @@ pub trait CarPrivate<'track> {
     fn other_surface_seg(
         &self,
         corner: CarCorner,
-    ) -> tracktype!(<Self::Car as CarRef<'track>>::Track;;SegmentUnknown);
+    ) -> Option<tracktype!(<Self::Car as Car<'track>>::Track;;SegmentUnknown)>;
 }
 
-impl<'track> CarRef<'track> for CCar<'track> {
+pub trait CarRaceInfo<'track> {
+    fn best_lap_time(&self) -> Time64;
+    fn commit_best_lap_time(&self) -> bool;
+    fn delta_best_lap_time(&self) -> Time64;
+    fn cur_lap_time(&self) -> Time64;
+    fn last_lap_time(&self) -> Time64;
+    fn cur_time(&self) -> Time64;
+    fn top_speed(&self) -> Velocity;
+    fn current_min_speed_for_lap(&self) -> Velocity;
+    fn laps(&self) -> i32;
+    fn nb_pit_stops(&self) -> i32;
+    fn remaining_laps(&self) -> i32;
+    fn pos(&self) -> i32;
+    fn time_behind_leader(&self) -> Time64;
+    fn laps_behind_leader(&self) -> i32;
+    fn time_behind_prex(&self) -> Time64;
+    fn time_before_next(&self) -> Time64;
+    fn dist_raced(&self) -> Length;
+    fn dist_from_start_line(&self) -> Length;
+    fn scheduled_event_time(&self) -> Time64;
+    fn pit(&self); //-> impl TrackOwnPit;
+    fn event(&self) -> i32;
+    fn penalties(&self);
+    fn penalty_time(&self) -> Time;
+}
+
+impl<'track> CarWithPrivate<'track> for CCar<'track> {
+    fn private<'this>(&'this self) -> CallScope<'this, impl CarPrivate<'track, Car = Self>> {
+        CallScope::new(CCar(self.0, PhantomData))
+    }
+}
+
+impl<'track> Car<'track> for CCar<'track> {
     type Track = CTrack<'track>;
 
+    fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>> {
+        CallScope::new(CCar(self.0, PhantomData))
+    }
     fn index(&self) -> i32 {
         unsafe { *self.0 }.index
     }
@@ -415,5 +470,235 @@ impl<'track> CarRef<'track> for CCar<'track> {
 
     fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown) {
         CTrkLocPos::new(unsafe { *self.0 }.pub_.trkPos)
+    }
+}
+
+impl<'track> CarPrivate<'track> for CCar<'track> {
+    type Car = CCar<'track>;
+
+    fn params_handle(&self) -> () {
+        self.ccar_priv_().borrow().paramsHandle;
+    }
+
+    fn car_handle(&self) {
+        self.ccar_priv_().carHandle;
+    }
+
+    fn driver_index(&self) -> usize {
+        self.ccar_priv_().driverIndex as usize
+    }
+
+    fn mod_name(&self) -> &CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>(self.ccar_priv_().modName.as_slice())
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn wheel(&self, corner: CarCorner) {
+        self.ccar_priv_().wheel[corner as i32 as usize];
+    }
+
+    fn corner(&self, corner: CarCorner) -> impl Posd {
+        self.ccar_priv_().corner[corner as i32 as usize]
+    }
+
+    fn gear(&self) -> i32 {
+        self.ccar_priv_().gear
+    }
+
+    fn fuel(&self) -> Volume {
+        Volume::new::<liter>(self.ccar_priv_().fuel)
+    }
+
+    fn engine_rpm(&self) -> AngularVelocity {
+        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpm)
+    }
+
+    fn engine_rpm_redline(&self) -> AngularVelocity {
+        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpmRedLine)
+    }
+
+    fn engine_rpm_max(&self) -> AngularVelocity {
+        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpmMax)
+    }
+
+    fn engine_rpm_max_tq(&self) -> Torque {
+        Torque::new::<newton_meter>(self.ccar_priv_().enginerpmMaxTq)
+    }
+
+    fn engine_rpm_max_power(&self) -> Power {
+        Power::new::<watt>(self.ccar_priv_().enginerpmMaxPw)
+    }
+
+    fn gear_ratio(&self) -> &[f32] {
+        self.ccar_priv_().gearRatio.as_slice()
+    }
+
+    fn gear_nb(&self) -> usize {
+        self.ccar_priv_().gearNb as usize
+    }
+
+    fn gear_offset(&self) -> usize {
+        self.ccar_priv_().gearOffset as usize
+    }
+
+    fn skid(&self, corner: CarCorner) -> f32 {
+        self.ccar_priv_().skid[corner as i32 as usize]
+    }
+
+    fn reaction(&self, corner: CarCorner) -> f32 {
+        self.ccar_priv_().reaction[corner as i32 as usize]
+    }
+
+    fn collision(&self) -> i32 {
+        self.ccar_priv_().collision
+    }
+
+    fn sim_collision(&self) -> i32 {
+        self.ccar_priv_().simcollision
+    }
+
+    fn smoke(&self) -> f32 {
+        self.ccar_priv_().smoke
+    }
+
+    fn normal(&self) -> AccelerationVector3 {
+        todo!()
+    }
+
+    fn collpos(&self) -> VelocityVector3 {
+        todo!()
+    }
+
+    fn dammage(&self) -> i32 {
+        self.ccar_priv_().dammage
+    }
+
+    fn debug(&self) -> i32 {
+        self.ccar_priv_().debug
+    }
+
+    fn collision_state(&self) {
+        todo!()
+    }
+
+    fn local_pressure(&self) -> Pressure {
+        todo!()
+    }
+
+    fn rep_cmd_max_clicks(&self) -> i32 {
+        self.ccar_priv_().repCmdMaxClicks
+    }
+
+    fn brake_repartition_cmd(&self) -> i32 {
+        self.ccar_priv_().brakeRepartitionCmd
+    }
+
+    fn other_surface_contribution(&self, corner: CarCorner) -> f32 {
+        self.ccar_priv_().otherSurfaceContribution[corner as i32 as usize]
+    }
+
+    fn other_surface_seg(
+        &self,
+        corner: CarCorner,
+    ) -> Option<tracktype!(<Self::Car as Car<'track>>::Track;;SegmentUnknown)> {
+        Some(self.ccar_priv_().otherSurfaceSeg[corner as i32 as usize])
+            .filter(|p| !p.is_null())
+            .map(|p| unsafe { CTrackSeg::from_ptr(p) })
+    }
+}
+
+impl<'track> CarRaceInfo<'track> for CCar<'track> {
+    fn best_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().bestLapTime)
+    }
+
+    fn commit_best_lap_time(&self) -> bool {
+        self.ccar_race().commitBestLapTime
+    }
+
+    fn delta_best_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().bestLapTime)
+    }
+
+    fn cur_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().curLapTime)
+    }
+
+    fn last_lap_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().bestLapTime)
+    }
+
+    fn cur_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().curTime)
+    }
+
+    fn top_speed(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.ccar_race().topSpeed)
+    }
+
+    fn current_min_speed_for_lap(&self) -> Velocity {
+        Velocity::new::<meter_per_second>(self.ccar_race().currentMinSpeedForLap)
+    }
+
+    fn laps(&self) -> i32 {
+        self.ccar_race().laps
+    }
+
+    fn nb_pit_stops(&self) -> i32 {
+        self.ccar_race().remainingLaps
+    }
+
+    fn remaining_laps(&self) -> i32 {
+        self.ccar_race().remainingLaps
+    }
+
+    fn pos(&self) -> i32 {
+        self.ccar_race().pos
+    }
+
+    fn time_behind_leader(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().timeBehindLeader)
+    }
+
+    fn laps_behind_leader(&self) -> i32 {
+        self.ccar_race().lapsBehindLeader
+    }
+
+    fn time_behind_prex(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().timeBehindPrev)
+    }
+
+    fn time_before_next(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().timeBeforeNext)
+    }
+
+    fn dist_raced(&self) -> Length {
+        Length::new::<meter>(self.ccar_race().distRaced)
+    }
+
+    fn dist_from_start_line(&self) -> Length {
+        Length::new::<meter>(self.ccar_race().distFromStartLine)
+    }
+
+    fn scheduled_event_time(&self) -> Time64 {
+        Time64::new::<second>(self.ccar_race().scheduledEventTime)
+    }
+
+    fn pit(&self) {
+        self.ccar_race().pit;
+    }
+
+    fn event(&self) -> i32 {
+        self.ccar_race().event
+    }
+
+    fn penalties(&self) {
+        todo!()
+    }
+
+    fn penalty_time(&self) -> Time {
+        Time::new::<second>(self.ccar_race().penaltyTime)
     }
 }

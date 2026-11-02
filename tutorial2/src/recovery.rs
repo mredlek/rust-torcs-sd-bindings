@@ -1,9 +1,9 @@
-use std::{marker::PhantomData, sync::LazyLock};
+use std::{borrow::Borrow as _, marker::PhantomData, ops::Deref as _, sync::LazyLock};
 use strum::IntoEnumIterator;
 
 use torcs_sd_bindings::{
     c_api::{
-        car::{CarControl, CarCorner, CarRef},
+        car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
         tgf::Posd,
         track::{LocPosType, TrkLocPos as _},
     },
@@ -118,14 +118,14 @@ impl Recovery {
         'this,
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
-        car: &RT::Car,
+        car: &RT::PrivateCar,
         direction: i32,
         steer: f64,
     ) -> CarControl {
         let mut control = CarControl::default();
         if (direction as f32 * car.speed().x()) < Velocity::new::<meter_per_second>(-0.3) {
             control.brake_cmd = 0.8f32;
-            control.gear = car.gear();
+            control.gear = car.private().deref().gear() as i8;
             return control;
         }
         control.steer = steer.clamp(-1f64, 1f64) as f32;

@@ -1,8 +1,8 @@
-use std::marker::PhantomData;
+use std::{borrow::Borrow, marker::PhantomData, ops::Deref};
 
 use crate::{
     c_api::{
-        car::{CCar, CarRef, DriverType},
+        car::{CCar, Car, DriverType},
         track::{tracktype, CTrackTypes, TrackTypes},
     },
     prelude::*,
@@ -34,10 +34,10 @@ bitflags! {
 
 pub unsafe trait CallScopable {}
 
-pub struct CallScope<'call, T: CallScopable>(T, PhantomData<&'call ()>);
+pub struct CallScope<'call, T>(T, PhantomData<&'call ()>);
 
 impl<'call, T: CallScopable> CallScope<'call, T> {
-    pub fn borrow_module<'module: 'call, 'this, RT: RobotTypesModule<'module>>(
+    pub fn borrow_for_call<'module: 'call, 'this, RT: RobotTypesModule<'module>>(
         &'this self,
         _types: &'call RT,
     ) -> &'call T
@@ -46,34 +46,28 @@ impl<'call, T: CallScopable> CallScope<'call, T> {
     {
         unsafe { std::mem::transmute(&self.0) }
     }
-    pub fn borrow_track<
-        'module: 'track,
-        'track: 'this,
-        'this,
-        RT: RobotTypesTrack<'module, 'track>,
-    >(
-        &'this self,
-        _types: &'call RT,
-    ) -> &'call T
-    where
-        'call: 'this,
-    {
-        unsafe { std::mem::transmute(&self.0) }
+
+    pub(crate) fn new(val: T) -> Self {
+        CallScope(val, PhantomData)
     }
-    pub fn borrow_race<
-        'module: 'track,
-        'track: 'race,
-        'race: 'call,
-        'this,
-        RT: RobotTypesRace<'module, 'track, 'race>,
-    >(
-        &'this self,
-        _types: &'call RT,
-    ) -> &'call T
-    where
-        'call: 'this,
-    {
-        unsafe { std::mem::transmute(&self.0) }
+}
+impl<'call, T> AsRef<T> for CallScope<'call, T> {
+    fn as_ref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<'call, T> Borrow<T> for CallScope<'call, T> {
+    fn borrow(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<'call, T> Deref for CallScope<'call, T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
 }
 
@@ -155,7 +149,7 @@ impl<'module: 'track, 'track: 'race, 'race: 'call, 'call>
     }
 
     fn car(&self, index: usize) -> <RobotTypesCapi as RobotTypesTrack<'module, 'track>>::Car {
-        unsafe { CCar::from_ptr(*unsafe { *self.0 }.cars.offset(index as isize)) }
+        unsafe { CCar::from_ptr(*(*self.0).cars.offset(index as isize)) }
     }
 
     fn drive_delta_time(&self, driver_type: DriverType) -> Time64 {
