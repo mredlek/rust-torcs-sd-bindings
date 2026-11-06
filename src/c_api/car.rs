@@ -2,12 +2,13 @@ use std::borrow::Borrow as _;
 use std::{ffi::CStr, marker::PhantomData};
 
 use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
-use crate::c_api::raceman::{CallScopable, CallScope};
+use crate::c_api::list::{TqList, TqListHead};
 use crate::c_api::tgf::{DynPt, Posd};
 use crate::c_api::track::{
     tracktype, CTrack, CTrackSeg, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
 };
-use crate::ffi::tPrivCar;
+use crate::c_api::{raceman, CallScopable, CallScope};
+use crate::ffi::{tCarPenaltyHead, tPrivCar};
 use crate::prelude::*;
 use bitflags::bitflags;
 use derive_more::TryFrom;
@@ -233,11 +234,17 @@ pub trait Car<'track> {
 }
 
 pub trait CarWithPrivate<'track>: Car<'track> {
-    fn private(&self) -> CallScope<impl CarPrivate<'track, Car = Self>>;
+    fn private<'this>(&'this self) -> CallScope<'this, impl CarPrivate<'track, Car = Self>>;
+}
+
+pub trait CarPenalty {
+    fn lap_to_clear(&self) -> usize;
+    fn penalty(&self) -> i32;
 }
 
 pub trait CarPrivate<'track> {
     type Car: Car<'track>;
+    type CarPenalty: CarPenalty;
 
     fn params_handle(&self);
     fn car_handle(&self);
@@ -297,7 +304,7 @@ pub trait CarRaceInfo<'track> {
     fn scheduled_event_time(&self) -> Time64;
     fn pit(&self); //-> impl TrackOwnPit;
     fn event(&self) -> i32;
-    fn penalties(&self);
+    fn penalties(&self) -> impl Iterator<Item = impl CarPenalty>;
     fn penalty_time(&self) -> Time;
 }
 
@@ -475,6 +482,7 @@ impl<'track> Car<'track> for CCar<'track> {
 
 impl<'track> CarPrivate<'track> for CCar<'track> {
     type Car = CCar<'track>;
+    type CarPenalty = CCarPenalty;
 
     fn params_handle(&self) -> () {
         self.ccar_priv_().borrow().paramsHandle;
@@ -694,11 +702,21 @@ impl<'track> CarRaceInfo<'track> for CCar<'track> {
         self.ccar_race().event
     }
 
-    fn penalties(&self) {
-        todo!()
+    fn penalties(&self) -> impl Iterator<Item = impl CarPenalty> {
+        TqList::<crate::ffi::CarPenaltyHead>::iter_from_ref(&self.ccar_race().penaltyList)
+            .map(|pl| CCarPenalty(pl))
     }
 
     fn penalty_time(&self) -> Time {
         Time::new::<second>(self.ccar_race().penaltyTime)
+    }
+}
+pub struct CCarPenalty(*mut crate::ffi::CarPenalty);
+impl CarPenalty for CCarPenalty {
+    fn lap_to_clear(&self) -> usize {
+        unsafe { *self.0 }.lapToClear as usize
+    }
+    fn penalty(&self) -> i32 {
+        unsafe { *self.0 }.penalty
     }
 }
