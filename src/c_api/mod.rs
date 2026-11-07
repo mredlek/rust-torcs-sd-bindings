@@ -4,6 +4,7 @@ use crate::robot::RobotTypesModule;
 
 pub mod car;
 pub mod list;
+pub mod parm;
 pub mod raceman;
 pub mod robot;
 pub mod string;
