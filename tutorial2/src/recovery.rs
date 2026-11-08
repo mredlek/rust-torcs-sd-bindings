@@ -6,11 +6,9 @@ use torcs_sd_bindings::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
         tgf::Posd,
         track::{LocPosType, TrkLocPos as _},
-    },
-    prelude::*,
-    robot::RobotTypesRace,
-    robottools::{get_robottools, RobotTools},
+    }, prelude::*, robot::RobotTypesRace, robottools::{self, RobotTools, get_robottools},
 };
+use uom::ConstZero;
 
 static STUCK_DELAY: LazyLock<Time> = LazyLock::new(|| Time::new::<second>(2f32));
 static SLOW_SPEED: LazyLock<Velocity> = LazyLock::new(|| Velocity::new::<meter_per_second>(2f32));
@@ -96,7 +94,9 @@ impl Recovery {
         }
     }
     fn reset(&self, time: Time64) {
-        todo!()
+        self.mode = RecoveryMode::Driving;
+        self.stuckTime = Time64::ZERO;
+        self.previousTime = time;
     }
     fn drive<
         'module: 'track,
@@ -109,6 +109,14 @@ impl Recovery {
         car: &RT::Car,
         situation: &RT::RaceSituation,
     ) {
+        let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
+        self.previousTime = situation.current_time();
+        let robottools = RobotTools::new(situation.track());
+        let angle = robottools.track_side_tg_angle_l(&car) - car.yaw();
+  double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
+  NORM_PI_PI(angle);
+  const BarrierClearance clearance = measureClearance(car);
+  const double speed = std::hypot(car->_speed_x, car->_speed_y);
         todo!()
     }
     fn move_slowly<

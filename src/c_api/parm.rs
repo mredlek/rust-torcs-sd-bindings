@@ -84,7 +84,7 @@ impl<'this, P: ParmPath> PathString<'this, P>
 }
 
 macro_rules! xmlfile {
-    (root $name:ident) => {
+    (root($name:ident, $inner:tt)) => {
         #[derive(Clone)]
         struct $name;
         impl ParmPath for $name
@@ -93,6 +93,8 @@ macro_rules! xmlfile {
             {
             }
         }
+        
+        xmlfile!(imp section($name, $inner));
     };
     (def $parent:ident: section($name:ident, $xmlname:literal)) => {
         #[derive(Clone)]
@@ -111,7 +113,38 @@ macro_rules! xmlfile {
             }
         }
     };
-    (imp section($name:ident, $xmlname:literal, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
+    (def $parent:ident: list($name:ident, $xmlname:literal, $start:literal..)) => {
+        #[derive(Clone)]
+        struct $name {
+            index: usize,
+            parent: $parent
+        }
+        impl ParmPath for $name
+        {
+            fn build_cstr(&self, s: &mut String)
+            {
+                self.parent.build_cstr(s);
+                if s.is_empty() {
+                    s.push('/');
+                }
+                s.push_str($xmlname);
+                s.push('/');
+                s.push_str(self.index.to_string().as_str());
+            }
+        }
+    };
+    (imp section($name:ident, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
+        impl $name 
+        {
+            $(
+                xmlfile!(implitem, $inner_name: $inner_kind $inner);
+            )*
+        }
+        $(
+            xmlfile!(defitem, $name, $inner_name: $inner_kind $inner);
+        )*
+    };
+    (imp list($name:ident, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
         impl $name 
         {
             $(
@@ -146,14 +179,24 @@ macro_rules! xmlfile {
         }
 
     };
-    (defitem, $parent:ident, $name:ident: section($innerty:ident, $xmlname:literal, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
+    (defitem, $parent:ident, $name:ident: section($innerty:ident, $xmlname:literal, $inner:tt)) => {
         xmlfile!(def $parent: section($innerty, $xmlname));
-        xmlfile!(imp section($innerty, $xmlname, { $($inner_name: $inner_kind $inner )* }));
+        xmlfile!(imp section($innerty, $inner));
     };
-    (implitem, $name:ident: section($innerty:ident, $xmlname:literal, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
+    (implitem, $name:ident: section($innerty:ident, $xmlname:literal, $inner:tt)) => {
         fn $name(self) -> $innerty
         {
             $innerty { parent: self }
+        }
+    };
+    (defitem, $parent:ident, $name:ident: list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
+        xmlfile!(def $parent: list($innerty, $xmlname, $xmlstart..));
+        xmlfile!(imp list($innerty, $inner));
+    };
+    (implitem, $name:ident: list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
+        fn $name(self, index: usize) -> $innerty
+        {
+            $innerty { parent: self, index }
         }
     };
 }
@@ -178,30 +221,28 @@ xmlfile!(CarModel: {
 });
 */
 
-xmlfile!(root XmlCarModel);
-xmlfile!(def XmlCarModel: section(XmlCarModelGraphic, "Graphic"));
-xmlfile!(imp section(XmlCarModelGraphic, "Graphic", {
-    wheel_texture: string(c"wheel texture"),
-    shadow_texture: string(c"shador texture"),
-    tachometer_texture: string(c"shador texture"),
-    tachometer_min_value: number(uom::si::f32::AngularVelocity, c"tachometer min value"),
-    tachometer_max: number(uom::si::f32::AngularVelocity, c"tachometer max value"),
-    speedometer_texture: string(c"speedometer texture"),
-    speedometer_min_value: number(uom::si::f32::Velocity, c"speedometer min value"),
-    speedometer_max_value: number(uom::si::f32::Velocity, c"speedometer max value"),
-    graphic2: section(XmlCarModelGraphic2, "Graphic2", {
-        inner: string(c"inner")
-    })
-}));
+xmlfile!(root(XmlCarModel, 
+    { 
+        graphic: section(XmlCarModelGraphic, "Graphic", {
+            wheel_texture: string(c"wheel texture"),
+            shadow_texture: string(c"shador texture"),
+            tachometer_texture: string(c"shador texture"),
+            tachometer_min_value: number(uom::si::f32::AngularVelocity, c"tachometer min value"),
+            tachometer_max: number(uom::si::f32::AngularVelocity, c"tachometer max value"),
+            speedometer_texture: string(c"speedometer texture"),
+            speedometer_min_value: number(uom::si::f32::Velocity, c"speedometer min value"),
+            speedometer_max_value: number(uom::si::f32::Velocity, c"speedometer max value"),
+            graphic2: section(XmlCarModelGraphic2, "Graphic2", {
+                inner: string(c"inner")
+            }),
+            ranges: list(XmlCarModelRanges, "Ranges", 1.., {
+                theshold: number(c"treshold"),
+                car: string(c"car"),
+                wheels: string(c"wheels")
+            })
+        })
+    }));
 
-impl XmlCarModel
-{
-    fn graphic(self) -> XmlCarModelGraphic
-    {
-        XmlCarModelGraphic { parent: self }
-    }
-}
-    
 macro_rules! get_num_typed {
     (($get_name:ident, $get_cur_name:ident) -> <$ty:ty>::get<$tyunit:ty>($unit:literal)) => {
         fn $get_name<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: $ty) -> $ty {
