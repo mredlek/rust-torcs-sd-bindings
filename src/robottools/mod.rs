@@ -267,6 +267,29 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
 }
 
 impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'track, TTrackTypes> {
+    pub fn angle(&self) -> Angle {
+        let start_angle = self.segment.angle(SegmentAngle::ZStart);
+        let sign = -self.segment.seg_type_discriminant().sign_f32();
+        match self.segment.seg_type() {
+            TrackSegType::Corner(seg) => start_angle + sign * seg.arc() * self.fraction,
+            TrackSegType::Straight(_) => start_angle,
+        }
+    }
+
+    pub fn from_loc_pos(locpos: <TTrackTypes as TrackTypes<'track>>::TrkLocPosUnknown) -> Self {
+        Self {
+            segment: locpos.seg(),
+            loc_pos_type: locpos.type_(),
+            fraction: match locpos.seg().seg_type() {
+                TrackSegType::Corner(seg) => locpos.raw_to_start() / seg.arc().get::<radian>(),
+                TrackSegType::Straight(seg) => locpos.raw_to_start() / seg.length().get::<meter>(),
+            },
+            to_middle: locpos.to_middle(),
+            to_left: locpos.to_left(),
+            to_right: locpos.to_right(),
+        }
+    }
+
     fn extend_left(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
         self.to_left -=
             RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);

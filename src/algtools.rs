@@ -1,3 +1,5 @@
+use std::f32::consts::{PI, TAU};
+use std::marker::PhantomData;
 use std::ops::{Add, Shl, ShlAssign};
 
 use nalgebra::Isometry2;
@@ -417,5 +419,15 @@ impl ShlAssign<LengthVector2> for LengthLocalIsometry2 {
 impl ShlAssign<Angle> for LengthLocalIsometry2 {
     fn shl_assign(&mut self, rhs: Angle) {
         self.view_angle += rhs;
+    }
+}
+
+pub trait AngleExt {
+    fn norm_pi_pi(self) -> Self;
+}
+
+impl AngleExt for Angle {
+    fn norm_pi_pi(self) -> Self {
+        Angle::new::<radian>((self.get::<radian>() + PI).rem_euclid(TAU) - PI)
     }
 }

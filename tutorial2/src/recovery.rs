@@ -1,20 +1,23 @@
 use std::{borrow::Borrow as _, marker::PhantomData, ops::Deref as _, sync::LazyLock};
 use strum::IntoEnumIterator;
+use torcs_sd_bindings::algtools::AngleExt;
 
 use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
         raceman::TrackSituation,
         tgf::Posd,
-        track::{LocPosType, TrkLocPos as _},
+        track::{HasTrackTypes, LocPosType, TrkLocPos as _},
     },
     prelude::*,
-    robot::RobotTypesRace,
-    robottools::{self, get_robottools, RobotTools},
+    robot::{RobotTypesRace, RobotTypesTrack},
+    robottools::{self, get_robottools, RobotTools, SegmentLineFromStart},
 };
+use uom::si::angle::degree;
+use uom::si::f32::Ratio;
 use uom::ConstZero;
 
-static STUCK_DELAY: LazyLock<Time> = LazyLock::new(|| Time::new::<second>(2f32));
+static STUCK_DELAY: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(2f64));
 static SLOW_SPEED: LazyLock<Velocity> = LazyLock::new(|| Velocity::new::<meter_per_second>(2f32));
 static ENTRY_ANGLE: LazyLock<Angle> = LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
 static EXIT_ANGLE: LazyLock<Angle> = LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
@@ -109,13 +112,43 @@ impl Recovery {
         'this,
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
-        &self,
+        &mut self,
+        _types: &'this RT,
         car: &RT::Car,
         situation: &RT::RaceSituation,
     ) {
         let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
         self.previousTime = situation.current_time();
-        let robottools = RobotTools::new(situation.track());
+        let track_angle = SegmentLineFromStart::<
+            '_,
+            <<RT as RobotTypesTrack<'module, 'track>>::Track as HasTrackTypes<'track>>::TrackTypes,
+        >::from_loc_pos(car.trkpos())
+        .angle();
+        let angle = (track_angle - car.yaw()).norm_pi_pi();
+        let clearance = BarrierClearance::measure_clearance(_types, car);
+        let speed = car.speed().xy().speed();
+
+        if self.mode == RecoveryMode::Driving {
+            let misplaced = angle.abs() > *ENTRY_ANGLE || clearance.minimum() < *NEAR_BARRIER;
+            if situation.current_time() >= Time64::ZERO && speed < *SLOW_SPEED && misplaced {
+                self.stuckTime += elapsed;
+            } else {
+                self.stuckTime = Time64::ZERO;
+            }
+            if self.stuckTime >= *STUCK_DELAY {
+                let leftBarrier = clearance.left < clearance.right;
+                let pointsOut = if leftBarrier {
+                    angle.sin() < Ratio::ZERO
+                } else {
+                    angle.sin() > Ratio::ZERO
+                };
+                self.mode = if pointsOut {
+                    RecoveryMode::Backing
+                } else {
+                    RecoveryMode::Forward
+                };
+            }
+        }
         /*
         let angle = robottools.track_side_tg_angle_l(&car) - car.yaw();
         double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
