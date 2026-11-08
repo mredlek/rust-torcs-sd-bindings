@@ -134,16 +134,12 @@ macro_rules! xmlfile {
         }
     };
     (imp section($name:ident, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
-=======
-
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
         impl $name 
         {
             $(
                 xmlfile!(implitem, $inner_name: $inner_kind $inner);
             )*
         }
-<<<<<<< HEAD
         $(
             xmlfile!(defitem, $name, $inner_name: $inner_kind $inner);
         )*
@@ -160,9 +156,6 @@ macro_rules! xmlfile {
         )*
     };
     (defitem, $parent:ident, $name:ident: number($xmlname:literal)) => {};
-=======
-    };
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
     (implitem, $name:ident: number($xmlname:literal)) => {
         fn $name<'a>(&'a self) -> PathNumber<'a, Self>
         {
@@ -170,10 +163,7 @@ macro_rules! xmlfile {
         }
 
     };
-<<<<<<< HEAD
     (defitem, $parent:ident, $name:ident: number($unit:ty, $xmlname:literal)) => {};
-=======
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
     (implitem, $name:ident: number($unit:ty, $xmlname:literal)) => {
         fn $name<'a>(&'a self) -> PathUnit<'a, Self, $unit>
         {
@@ -181,10 +171,7 @@ macro_rules! xmlfile {
         }
 
     };
-<<<<<<< HEAD
     (defitem, $parent:ident, $name:ident: string($xmlname:literal)) => {};
-=======
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
     (implitem, $name:ident: string($xmlname:literal)) => {
         fn $name<'a>(&'a self) -> PathString<'a, Self>
         {
@@ -192,7 +179,6 @@ macro_rules! xmlfile {
         }
 
     };
-<<<<<<< HEAD
     (defitem, $parent:ident, $name:ident: section($innerty:ident, $xmlname:literal, $inner:tt)) => {
         xmlfile!(def $parent: section($innerty, $xmlname));
         xmlfile!(imp section($innerty, $inner));
@@ -213,8 +199,6 @@ macro_rules! xmlfile {
             $innerty { parent: self, index }
         }
     };
-=======
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
 }
 
 /*
@@ -237,7 +221,6 @@ xmlfile!(CarModel: {
 });
 */
 
-<<<<<<< HEAD
 xmlfile!(root(XmlCarModel, 
     { 
         graphic: section(XmlCarModelGraphic, "Graphic", {
@@ -260,24 +243,6 @@ xmlfile!(root(XmlCarModel,
         })
     }));
 
-=======
-struct XmlCarModel;
-impl ParmPath for XmlCarModel {
-    fn build_cstr(&self, _s: &mut String) {}
-}
-xmlfile!(imp XmlCarModelGraphic(XmlCarModel): section("Graphic", {
-    wheel_texture: string(c"wheel texture"),
-    shadow_texture: string(c"shador texture"),
-    tachometer_texture: string(c"shador texture"),
-    tachometer_min_value: number(uom::si::f32::AngularVelocity, c"tachometer min value"),
-    tachometer_max: number(uom::si::f32::AngularVelocity, c"tachometer max value"),
-    speedometer_texture: string(c"speedometer texture"),
-    speedometer_min_value: number(uom::si::f32::Velocity, c"speedometer min value"),
-    speedometer_max_value: number(uom::si::f32::Velocity, c"speedometer max value")
-}));
-
-    
->>>>>>> 84356539b52b358d840ee22db0407763a5b00828
 macro_rules! get_num_typed {
     (($get_name:ident, $get_cur_name:ident) -> <$ty:ty>::get<$tyunit:ty>($unit:literal)) => {
         fn $get_name<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: $ty) -> $ty {

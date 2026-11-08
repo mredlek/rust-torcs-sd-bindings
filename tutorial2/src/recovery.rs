@@ -4,9 +4,13 @@ use strum::IntoEnumIterator;
 use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
+        raceman::TrackSituation,
         tgf::Posd,
         track::{LocPosType, TrkLocPos as _},
-    }, prelude::*, robot::RobotTypesRace, robottools::{self, RobotTools, get_robottools},
+    },
+    prelude::*,
+    robot::RobotTypesRace,
+    robottools::{self, get_robottools, RobotTools},
 };
 use uom::ConstZero;
 
@@ -93,7 +97,7 @@ impl Recovery {
             previousTime: Time64::new::<second>(0f64),
         }
     }
-    fn reset(&self, time: Time64) {
+    fn reset(&mut self, time: Time64) {
         self.mode = RecoveryMode::Driving;
         self.stuckTime = Time64::ZERO;
         self.previousTime = time;
@@ -112,11 +116,12 @@ impl Recovery {
         let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
         self.previousTime = situation.current_time();
         let robottools = RobotTools::new(situation.track());
+        /*
         let angle = robottools.track_side_tg_angle_l(&car) - car.yaw();
-  double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
-  NORM_PI_PI(angle);
-  const BarrierClearance clearance = measureClearance(car);
-  const double speed = std::hypot(car->_speed_x, car->_speed_y);
+        double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
+        NORM_PI_PI(angle);
+        const BarrierClearance clearance = measureClearance(car);
+        const double speed = std::hypot(car->_speed_x, car->_speed_y);*/
         todo!()
     }
     fn move_slowly<

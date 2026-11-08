@@ -56,12 +56,11 @@ pub trait RaceSituation<
     'track: 'race,
     'race,
     RT: RobotTypesRace<'module, 'track, 'race> + ?Sized,
->
+>: TrackSituation<'module, 'track, RT>
 {
     fn race_info(&self) -> impl RaceAdmInfo;
     fn car<'this>(&'this self, index: usize) -> CallScope<'this, RT::Car>;
     fn cars<'this>(&'this self) -> Box<[CallScope<'this, RT::Car>]>;
-    fn cars_by_race_order<'this>(&'this self) -> Box<[CallScope<'this, RT::Car>]>;
 }
 
 impl<'race> RaceAdmInfo for crate::ffi::tRaceAdmInfo {
@@ -114,10 +113,6 @@ impl<'module: 'track, 'track: 'race, 'race> RaceSituation<'module, 'track, 'race
             }));
         }
         cars.into_boxed_slice()
-    }
-    fn cars_by_race_order<'this>(
-        &'this self,
-    ) -> Box<[CallScope<'this, <RobotTypesCapi as RobotTypesTrack<'module, 'track>>::Car>]> {
     }
 }
 impl<'module: 'track, 'track: 'race, 'race: 'call, 'call>
