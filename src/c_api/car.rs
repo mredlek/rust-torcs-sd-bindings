@@ -3,7 +3,7 @@ use std::{ffi::CStr, marker::PhantomData};
 
 use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
 use crate::c_api::list::{TqList, TqListHead};
-use crate::c_api::tgf::{DynPt, Posd};
+use crate::c_api::tgf::{DynPt, Posd, Pt3D};
 use crate::c_api::track::{
     tracktype, CTrack, CTrackSeg, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
 };
@@ -187,6 +187,7 @@ pub trait Car<'track> {
     type Track: Track<'track>;
 
     fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>>;
+    fn init<'this>(&'this self) -> CallScope<'this, impl CarInit<'track>>;
     fn index(&self) -> i32;
     fn location_world(&self) -> Length64Point2;
     fn name(&self) -> &'track CStr;
@@ -240,6 +241,35 @@ pub trait CarWithPrivate<'track>: Car<'track> {
 pub trait CarPenalty {
     fn lap_to_clear(&self) -> usize;
     fn penalty(&self) -> i32;
+}
+
+pub trait CarInit<'track> {
+    fn name(&self) -> &'track CStr;
+    fn teamname(&self) -> &'track CStr;
+    fn car_name(&self) -> &'track CStr;
+    fn category(&self) -> &'track CStr;
+    fn race_number(&self) -> i32;
+    /**< Car's race number */
+    fn start_rank(&self) -> i32;
+    /**< Car's starting position */
+    fn driver_type(&self) -> i32;
+    /**< Driver type */
+    fn skill_level(&self) -> i32;
+    /**< Driver's skill level (0=rookie -> 3=pro) */
+    //tdble	iconColor[3];		/**< Car color in leaders board */
+    fn dimension(&self) -> LengthPoint3;
+    /**< Car's mesures */
+    fn drv_pos(&self) -> LengthPoint3;
+    /**< Driver's position */
+    fn bonnet_pos(&self) -> LengthPoint3;
+    /**< Bonnet's position */
+    fn tank(&self) -> Volume;
+    /**< Fuel tank capa */
+    fn steer_lock(&self) -> Angle;
+    /**< Steer lock angle */
+    fn stat_gc(&self) -> LengthPoint3; /* Static pos of GC (should be the origin of car axis) */
+    //tWheelSpec	wheel[4];		/* Wheels specifications */
+    //tVisualAttributes visualAttr; 	/* Visual attributes */
 }
 
 pub trait CarPrivate<'track> {
@@ -318,6 +348,9 @@ impl<'track> Car<'track> for CCar<'track> {
     type Track = CTrack<'track>;
 
     fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>> {
+        CallScope::new(CCar(self.0, PhantomData))
+    }
+    fn init<'this>(&'this self) -> CallScope<'this, impl CarInit<'track>> {
         CallScope::new(CCar(self.0, PhantomData))
     }
     fn index(&self) -> i32 {
@@ -711,6 +744,77 @@ impl<'track> CarRaceInfo<'track> for CCar<'track> {
         Time::new::<second>(self.ccar_race().penaltyTime)
     }
 }
+
+impl<'track> CarInit<'track> for CCar<'track> {
+    fn name(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.name.as_slice())
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn teamname(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.teamname.as_slice())
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn car_name(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.carName.as_slice())
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn category(&self) -> &'track CStr {
+        CStr::from_bytes_with_nul(bytemuck::cast_slice::<i8, u8>(unsafe {
+            std::mem::transmute::<_, &'track [_]>((*self.0).info.category.as_slice())
+        }))
+        .expect("Null terminated string")
+    }
+
+    fn race_number(&self) -> i32 {
+        unsafe { *self.0 }.info.raceNumber
+    }
+
+    fn start_rank(&self) -> i32 {
+        unsafe { *self.0 }.info.startRank
+    }
+
+    fn driver_type(&self) -> i32 {
+        unsafe { *self.0 }.info.driverType
+    }
+
+    fn skill_level(&self) -> i32 {
+        unsafe { *self.0 }.info.skillLevel
+    }
+
+    fn dimension(&self) -> LengthPoint3 {
+        unsafe { *self.0 }.info.dimension.point()
+    }
+
+    fn drv_pos(&self) -> LengthPoint3 {
+        unsafe { *self.0 }.info.drvPos.point()
+    }
+
+    fn bonnet_pos(&self) -> LengthPoint3 {
+        unsafe { *self.0 }.info.bonnetPos.point()
+    }
+
+    fn tank(&self) -> Volume {
+        Volume::new::<liter>(unsafe { *self.0 }.info.tank)
+    }
+
+    fn steer_lock(&self) -> Angle {
+        Angle::new::<radian>(unsafe { *self.0 }.info.steerLock)
+    }
+
+    fn stat_gc(&self) -> LengthPoint3 {
+        unsafe { *self.0 }.info.statGC.point()
+    }
+}
+
 pub struct CCarPenalty(*mut crate::ffi::CarPenalty);
 impl CarPenalty for CCarPenalty {
     fn lap_to_clear(&self) -> usize {

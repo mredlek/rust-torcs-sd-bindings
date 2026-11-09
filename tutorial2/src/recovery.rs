@@ -2,6 +2,7 @@ use std::{borrow::Borrow as _, marker::PhantomData, ops::Deref as _, sync::LazyL
 use strum::IntoEnumIterator;
 use torcs_sd_bindings::algtools::AngleExt;
 
+use torcs_sd_bindings::c_api::car::CarInit;
 use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
@@ -64,7 +65,7 @@ impl BarrierClearance {
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &'this RT,
-        car: &'this RT::Car,
+        car: &'this RT::PrivateCar,
     ) -> BarrierClearance {
         let mut res = Self::new();
         for corner_item in CarCorner::iter() {
@@ -114,7 +115,7 @@ impl Recovery {
     >(
         &mut self,
         _types: &'this RT,
-        car: &RT::Car,
+        car: &RT::PrivateCar,
         situation: &RT::RaceSituation,
     ) {
         let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
@@ -138,9 +139,9 @@ impl Recovery {
             if self.stuckTime >= *STUCK_DELAY {
                 let leftBarrier = clearance.left < clearance.right;
                 let pointsOut = if leftBarrier {
-                    angle.sin() < Ratio::ZERO
+                    angle < Angle::ZERO
                 } else {
-                    angle.sin() > Ratio::ZERO
+                    angle > Angle::ZERO
                 };
                 self.mode = if pointsOut {
                     RecoveryMode::Backing
@@ -149,13 +150,76 @@ impl Recovery {
                 };
             }
         }
-        /*
-        let angle = robottools.track_side_tg_angle_l(&car) - car.yaw();
-        double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
-        NORM_PI_PI(angle);
-        const BarrierClearance clearance = measureClearance(car);
-        const double speed = std::hypot(car->_speed_x, car->_speed_y);*/
-        todo!()
+        if self.mode != RecoveryMode::Driving {
+            // Do not keep pushing a blocked end when the other end has space.
+            if self.mode == RecoveryMode::Backing
+                && clearance.rear < Length::new::<meter>(0.1)
+                && clearance.front > clearance.rear + Length::new::<meter>(0.2)
+            {
+                self.mode = RecoveryMode::Forward;
+            } else if self.mode == RecoveryMode::Forward
+                && clearance.front < Length::new::<meter>(0.1)
+                && clearance.rear > clearance.front + Length::new::<meter>(0.2)
+            {
+                self.mode = RecoveryMode::Backing;
+            }
+
+            let roomToTurn = clearance.minimum() >= *TURNING_SPACE;
+            let aligned = angle.abs() < *EXIT_ANGLE;
+            if roomToTurn && aligned {
+                self.mode = RecoveryMode::Forward;
+                if car.speed().x() >= Velocity::new::<meter_per_second>(-0.3f32) {
+                    self.mode = RecoveryMode::Driving;
+                    self.stuckTime = Time64::ZERO;
+                }
+            }
+
+            if self.mode != RecoveryMode::Driving {
+                let mut direction = if self.mode == RecoveryMode::Backing {
+                    -1
+                } else {
+                    1
+                };
+                let mut steer = (direction as f32) * (angle / car.init().steer_lock()).value;
+                let sin_angle = angle.get::<radian>().sin();
+                if !roomToTurn {
+                    steer = 0.0f32;
+                    if sin_angle.abs() < 0.15 {
+                        let leftBarrier = clearance.left < clearance.right;
+                        let reverseSeparates = if leftBarrier {
+                            sin_angle < -0.01
+                        } else {
+                            sin_angle > 0.01
+                        };
+                        if self.mode == RecoveryMode::Backing && !reverseSeparates {
+                            self.mode = RecoveryMode::Forward;
+                        }
+                        if self.mode == RecoveryMode::Forward {
+                            // A gentle forward turn; never reverse this sign blindly.
+                            // A car facing against the road needs the opposite wheel angle.
+                            let away = if leftBarrier { -0.1 } else { 0.1 };
+                            steer = if angle.get::<radian>().cos() >= 0.0 {
+                                away
+                            } else {
+                                -away
+                            };
+                        }
+                        // When backing already separates the car, keep the wheels straight.
+                    }
+                    direction = if self.mode == RecoveryMode::Backing {
+                        -1
+                    } else {
+                        1
+                    };
+                }
+                Self::move_slowly::<'module, 'track, 'race, 'this, RT>(
+                    car,
+                    direction,
+                    steer as f64,
+                );
+                return;
+            }
+        }
     }
     fn move_slowly<
         'module: 'track,
