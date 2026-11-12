@@ -1,4 +1,4 @@
-use std::{borrow::Borrow as _, marker::PhantomData, ops::Deref as _, sync::LazyLock};
+use std::{ops::Deref as _, sync::LazyLock};
 use strum::IntoEnumIterator;
 use torcs_sd_bindings::algtools::AngleExt;
 
@@ -8,16 +8,13 @@ use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
         raceman::TrackSituation,
-        tgf::Posd,
-        track::{HasTrack, LocPosType, TrkLocPos as _},
+        track::{LocPosType, TrkLocPos as _},
     },
     prelude::*,
     robot::{RobotTypesRace, RobotTypesTrack},
-    robottools::{self, get_robottools, RobotTools, SegmentLineFromStart},
+    robottools::{get_robottools, SegmentLineFromStart},
 };
 use uom::si::angle::degree;
-use uom::si::f32::Ratio;
-use uom::si::ratio;
 use uom::ConstZero;
 
 static STUCK_DELAY: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(2f64));
