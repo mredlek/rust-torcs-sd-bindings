@@ -220,11 +220,11 @@ impl<'module: 'track, 'track: 'race, 'race, Rob: Robot>
     {
         let track_arena = self.track_arena();
         let ctypes = RobotTypesCapi;
-        let (track, carsettings) = <Rob as Robot>::new_track(
+        let (track, carsettings) = <Rob as Robot>::new_track::<'_, '_, '_, RobotTypesCapi>(
             &ctypes,
             &mut self.shared_track_data,
             unsafe { self.module_data.assume_init_mut() },
-            &unsafe { CTrack::from_ptr(track) },
+            unsafe { CTrack::from_ptr(track) },
             &unsafe { CCar::from_ptr(car_handle) },
             &unsafe { CSituation::from_ptr(s) },
             track_arena,
@@ -361,11 +361,12 @@ pub struct RobotModuleInstanceData<'module: 'track, 'track: 'race, 'race, Rob: R
     module_arena: Bump,
     track_arena: Bump,
     race_arena: Bump,
-    module_data: MaybeUninit<<Rob as Robot>::ModuleData<'module>>,
-    shared_track_data: Option<<Rob as Robot>::SharedTrackData<'module, 'track>>,
-    track_data: HashMap<c_int, <Rob as Robot>::TrackData<'module, 'track>>,
-    shared_race_data: Option<<Rob as Robot>::SharedRaceData<'module, 'track, 'race>>,
-    race_data: HashMap<c_int, <Rob as Robot>::RaceData<'module, 'track, 'race>>,
+    module_data: MaybeUninit<<Rob as Robot>::ModuleData<'module, RobotTypesCapi>>,
+    shared_track_data: Option<<Rob as Robot>::SharedTrackData<'module, 'track, RobotTypesCapi>>,
+    track_data: HashMap<c_int, <Rob as Robot>::TrackData<'module, 'track, RobotTypesCapi>>,
+    shared_race_data:
+        Option<<Rob as Robot>::SharedRaceData<'module, 'track, 'race, RobotTypesCapi>>,
+    race_data: HashMap<c_int, <Rob as Robot>::RaceData<'module, 'track, 'race, RobotTypesCapi>>,
 }
 
 pub struct RobotModuleDriverBuilder {
@@ -430,26 +431,44 @@ impl<'module: 'track, 'track: 'race, 'race> RobotTypesRace<'module, 'track, 'rac
 }
 
 pub trait Robot {
-    type ModuleData<'module>;
-    type SharedTrackData<'module: 'track, 'track>;
-    type TrackData<'module: 'track, 'track>;
-    type SharedRaceData<'module: 'track, 'track: 'race, 'race>;
-    type RaceData<'module: 'track, 'track: 'race, 'race>;
+    type ModuleData<'module, RT: RobotTypesModule<'module> + 'module>;
+    type SharedTrackData<
+        'module: 'track,
+        'track,
+        RT: RobotTypesTrack<'module, 'track> + 'module + 'track,
+    >;
+    type TrackData<
+        'module: 'track,
+        'track,
+        RT: RobotTypesTrack<'module, 'track> + 'module + 'track,
+    >;
+    type SharedRaceData<
+        'module: 'track,
+        'track: 'race,
+        'race,
+        RT: RobotTypesRace<'module, 'track, 'race> + 'module + 'track + 'race,
+    >;
+    type RaceData<
+        'module: 'track,
+        'track: 'race,
+        'race,
+        RT: RobotTypesRace<'module, 'track, 'race> + 'module + 'track + 'race,
+    >;
 
     fn init_module<'module: 'call, 'call, RT: RobotTypesModule<'module> + 'call>(
         _types: &'call RT,
         builder: &mut RobotModuleBuilder,
         arena: &'module Bump,
-    ) -> Self::ModuleData<'module>;
+    ) -> Self::ModuleData<'module, RT>;
     fn new_track<'module: 'track, 'track: 'call, 'call, RT: RobotTypesTrack<'module, 'track>>(
         _types: &'call RT,
-        shared_track: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        module_data: &mut Self::ModuleData<'module>,
-        track: &'call <RT as RobotTypesTrack<'module, 'track>>::Track,
+        shared_track: &'call mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module_data: &'call mut Self::ModuleData<'module, RT>,
+        track: <RT as RobotTypesTrack<'module, 'track>>::Track,
         car_handle: &'call <RT as RobotTypesTrack<'module, 'track>>::Car,
         s: &'call <RT as RobotTypesTrack<'module, 'track>>::TrackSituation,
         arena: &'track Bump,
-    ) -> (Self::TrackData<'module, 'track>, Option<CCarSettings>);
+    ) -> (Self::TrackData<'module, 'track, RT>, Option<CCarSettings>);
     fn new_race<
         'module: 'track,
         'track: 'race,
@@ -458,14 +477,14 @@ pub trait Robot {
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &'call RT,
-        shared_race: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        track_data: &'call mut Self::TrackData<'module, 'track>,
-        shared_track_data: &'call mut Option<Self::SharedTrackData<'module, 'track>>,
-        module_data: &'call mut Self::ModuleData<'module>,
+        shared_race: &mut Option<Self::SharedRaceData<'module, 'track, 'race, RT>>,
+        track_data: &'call mut Self::TrackData<'module, 'track, RT>,
+        shared_track_data: &'call mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module_data: &'call mut Self::ModuleData<'module, RT>,
         car: &'call RT::PrivateCar,
         s: &'call RT::RaceSituation,
         arena: &'track Bump,
-    ) -> Self::RaceData<'module, 'track, 'race>;
+    ) -> Self::RaceData<'module, 'track, 'race, RT>;
     fn end_race<
         'module: 'track,
         'track: 'race,
@@ -474,11 +493,11 @@ pub trait Robot {
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
-        race_data: Self::RaceData<'module, 'track, 'race>,
-        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        track_data: &mut Self::TrackData<'module, 'track>,
-        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        module_data: &mut Self::ModuleData<'module>,
+        race_data: Self::RaceData<'module, 'track, 'race, RT>,
+        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race, RT>>,
+        track_data: &mut Self::TrackData<'module, 'track, RT>,
+        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module_data: &mut Self::ModuleData<'module, RT>,
         car: &'call RT::PrivateCar,
         s: &'call RT::RaceSituation,
     );
@@ -490,20 +509,20 @@ pub trait Robot {
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
-        race_data: &mut Self::RaceData<'module, 'track, 'race>,
-        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        track_data: &mut Self::TrackData<'module, 'track>,
-        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        module_data: &mut Self::ModuleData<'module>,
+        race_data: &mut Self::RaceData<'module, 'track, 'race, RT>,
+        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race, RT>>,
+        track_data: &mut Self::TrackData<'module, 'track, RT>,
+        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module_data: &mut Self::ModuleData<'module, RT>,
         car: &'call RT::PrivateCar,
         s: &'call RT::RaceSituation,
     ) -> CarControl;
-    fn shutdown<'module: 'track, 'track: 'race, 'race>(
-        race_data: Option<Self::RaceData<'module, 'track, 'race>>,
-        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        track_data: Option<Self::TrackData<'module, 'track>>,
-        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        module: &mut Self::ModuleData<'module>,
+    fn shutdown<'module: 'track, 'track: 'race, 'race, RT: RobotTypesRace<'module, 'track, 'race>>(
+        race_data: Option<Self::RaceData<'module, 'track, 'race, RT>>,
+        shared_race_data: &mut Option<Self::SharedRaceData<'module, 'track, 'race, RT>>,
+        track_data: Option<Self::TrackData<'module, 'track, RT>>,
+        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module: &mut Self::ModuleData<'module, RT>,
     );
     fn pit_cmd<
         'module: 'track,
@@ -513,11 +532,11 @@ pub trait Robot {
         RT: RobotTypesRace<'module, 'track, 'race>,
     >(
         _types: &RT,
-        race_data: &'call mut Self::RaceData<'module, 'track, 'race>,
-        shared_race_data: &'call mut Option<Self::SharedRaceData<'module, 'track, 'race>>,
-        track_data: &mut Self::TrackData<'module, 'track>,
-        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
-        module_data: &mut Self::ModuleData<'module>,
+        race_data: &'call mut Self::RaceData<'module, 'track, 'race, RT>,
+        shared_race_data: &'call mut Option<Self::SharedRaceData<'module, 'track, 'race, RT>>,
+        track_data: &mut Self::TrackData<'module, 'track, RT>,
+        shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track, RT>>,
+        module_data: &mut Self::ModuleData<'module, RT>,
         car: &'call RT::PrivateCar,
         s: &'call RT::RaceSituation,
     ) -> ((), PitCmdCallbackResult);

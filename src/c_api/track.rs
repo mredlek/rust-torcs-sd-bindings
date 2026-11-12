@@ -112,6 +112,7 @@ impl<'track> CTrack<'track> {
         CTrack(f, PhantomData)
     }
 }
+unsafe impl<'track> Send for CTrack<'track> {}
 impl<'track> CTrackSeg<'track> {
     pub unsafe fn from_ptr(f: *const crate::ffi::tTrackSeg) -> Self {
         CTrackSeg(f, PhantomData)
