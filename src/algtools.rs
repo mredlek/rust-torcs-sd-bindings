@@ -1,8 +1,10 @@
 use std::f32::consts::{PI, TAU};
+use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
 use std::ops::{Add, Shl, ShlAssign};
 
 use nalgebra::Isometry2;
+use uom::si::angle::degree;
 use uom::ConstZero;
 
 use crate::{c_api::track::TrackSegTypeDiscriminant, prelude::*};
@@ -24,14 +26,23 @@ impl NAlgebraPointExt2<Length> for Point2<Length> {
     }
 }*/
 
+#[derive(Debug)]
 pub struct LengthPoint2(nalgebra::Point2<f32>);
+#[derive(Debug)]
 pub struct Length64Point2(nalgebra::Point2<f64>);
+#[derive(Debug)]
 pub struct LengthPoint3(nalgebra::Point3<f32>);
+#[derive(Debug)]
 pub struct Length64Point3(nalgebra::Point3<f64>);
+#[derive(Debug)]
 pub struct LengthVector2(nalgebra::Vector2<f32>);
+#[derive(Debug)]
 pub struct LengthVector3(nalgebra::Vector3<f32>);
+#[derive(Debug)]
 pub struct VelocityVector2(nalgebra::Vector2<f32>);
+#[derive(Debug)]
 pub struct VelocityVector3(nalgebra::Vector3<f32>);
+#[derive(Debug)]
 pub struct AccelerationVector3(nalgebra::Vector3<f32>);
 pub struct LengthGlobalIsometry2 {
     offset: nalgebra::Point2<f32>,
@@ -158,18 +169,18 @@ impl Length64Point3 {
     }
 }
 impl LengthVector2 {
-    pub fn from_meter(to_right: f32, forward: f32) -> Self {
-        Self(NAlgVector2::new(to_right, forward))
+    pub fn from_meter(forward: f32, to_left: f32) -> Self {
+        Self(NAlgVector2::new(forward, to_left))
     }
-    pub fn from_length(to_right: Length, forward: Length) -> Self {
-        Self(NAlgVector2::new(to_right.value, forward.value))
+    pub fn from_length(forward: Length, to_left: Length) -> Self {
+        Self(NAlgVector2::new(forward.value, to_left.value))
     }
 
-    pub fn right(&self) -> Length {
-        Length::new::<meter>(self.0.x)
+    pub fn left(&self) -> Length {
+        Length::new::<meter>(self.0.y)
     }
     pub fn forward(&self) -> Length {
-        Length::new::<meter>(self.0.y)
+        Length::new::<meter>(self.0.x)
     }
     pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
         self.0
@@ -190,16 +201,16 @@ impl LengthVector3 {
         Self(NAlgVector3::new(to_right.value, forward.value, up.value))
     }
 
-    pub fn right(&self) -> Length {
-        Length::new::<meter>(self.0.x)
+    pub fn left(&self) -> Length {
+        Length::new::<meter>(self.0.y)
     }
     pub fn forward(&self) -> Length {
-        Length::new::<meter>(self.0.y)
+        Length::new::<meter>(self.0.x)
     }
     pub fn up(&self) -> Length {
         Length::new::<meter>(self.0.z)
     }
-    pub fn right_forward(&self) -> LengthVector2 {
+    pub fn forward_left(&self) -> LengthVector2 {
         LengthVector2(self.0.xy())
     }
     pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
@@ -429,5 +440,23 @@ pub trait AngleExt {
 impl AngleExt for Angle {
     fn norm_pi_pi(self) -> Self {
         Angle::new::<radian>((self.get::<radian>() + PI).rem_euclid(TAU) - PI)
+    }
+}
+
+impl Debug for LengthLocalIsometry2 {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LengthLocalIsometry2")
+            .field("offset", &self.offset)
+            .field("view_angle", &self.view_angle.get::<degree>())
+            .finish()
+    }
+}
+
+impl Debug for LengthGlobalIsometry2 {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LengthGlobalIsometry2")
+            .field("offset", &self.offset)
+            .field("view_angle", &self.view_angle.get::<degree>())
+            .finish()
     }
 }

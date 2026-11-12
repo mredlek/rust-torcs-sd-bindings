@@ -3,7 +3,7 @@ use std::{ffi::CStr, marker::PhantomData};
 
 use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
 use crate::c_api::list::{TqList, TqListHead};
-use crate::c_api::tgf::{DynPt, Posd, Pt3D};
+use crate::c_api::tgf::{DynPt, PosLocalGlobal, Posd, Pt3D};
 use crate::c_api::track::{
     tracktype, CTrack, CTrackSeg, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
 };
@@ -15,7 +15,7 @@ use derive_more::TryFrom;
 use strum::EnumIter;
 
 bitflags! {
-    #[derive(Clone, Copy, Default, Eq, PartialEq)]
+    #[derive(Clone, Copy, Debug,Default, Eq, PartialEq)]
     pub struct Lights : u32
     {
         const HEAD1 = crate::ffi::RM_LIGHT_HEAD1;
@@ -24,7 +24,7 @@ bitflags! {
 }
 
 bitflags! {
-    #[derive(Clone, Copy, Default, Eq, PartialEq)]
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
     pub struct RaceCommand : u32
     {
         const PIT_ASKED = crate::ffi::RM_CMD_PIT_ASKED;
@@ -74,7 +74,7 @@ pub enum CarSide {
     Right = crate::ffi::RIGHT as i32,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub struct MsgColor {
     red: f32,
     green: f32,
@@ -82,7 +82,7 @@ pub struct MsgColor {
     alpha: f32,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub struct CarControl {
     pub steer: f32,
     pub accel_cmd: f32,
@@ -230,7 +230,7 @@ pub trait Car<'track> {
 
     //private
 
-    fn corner(&self, corner: CarCorner) -> impl Posd;
+    fn corner(&self, corner: CarCorner) -> impl PosLocalGlobal;
     fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown);
 }
 
@@ -504,8 +504,8 @@ impl<'track> Car<'track> for CCar<'track> {
     fn speed_global(&self) -> VelocityVector3 {
         unsafe { *self.0 }.pub_.DynGCg.velocity()
     }
-    fn corner(&self, corner: CarCorner) -> impl Posd {
-        unsafe { *self.0 }.priv_.corner[corner as i32 as usize]
+    fn corner(&self, corner: CarCorner) -> impl PosLocalGlobal {
+        unsafe { &*self.0 }.pub_.corner[corner as i32 as usize]
     }
 
     fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown) {

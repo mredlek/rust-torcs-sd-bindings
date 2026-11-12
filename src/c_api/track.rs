@@ -581,15 +581,15 @@ impl<'track> TrkLocPosStraight<'track> for CTrkLocPos<'track> {
 impl TrackSegTypeDiscriminant {
     pub fn sign_i32(&self) -> i32 {
         match self {
-            TrackSegTypeDiscriminant::Right => 1,
-            TrackSegTypeDiscriminant::Left => -1,
+            TrackSegTypeDiscriminant::Right => -1,
+            TrackSegTypeDiscriminant::Left => 1,
             TrackSegTypeDiscriminant::Straight => 0,
         }
     }
     pub fn sign_f32(&self) -> f32 {
         match self {
-            TrackSegTypeDiscriminant::Right => 1f32,
-            TrackSegTypeDiscriminant::Left => -1f32,
+            TrackSegTypeDiscriminant::Right => -1f32,
+            TrackSegTypeDiscriminant::Left => 1f32,
             TrackSegTypeDiscriminant::Straight => 0f32,
         }
     }

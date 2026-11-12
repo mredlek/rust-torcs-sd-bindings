@@ -47,9 +47,9 @@ impl Robot for Tutorial1 {
         _types: &'call RT,
         _shared_track: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
-        _track: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Track,
-        _car_handle: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Car,
-        _s: <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::TrackSituation,
+        _track: &'call <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Track,
+        _car_handle: &'call <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::Car,
+        _s: &'call <RT as torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track>>::TrackSituation,
         _arena: &'track Bump,
     ) -> (Self::TrackData<'module, 'track>, Option<CCarSettings>) {
         ((), None)
@@ -68,7 +68,7 @@ impl Robot for Tutorial1 {
         _shared_track_data: &'call mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &'call mut Self::ModuleData<'module>,
         _car: &'call RT::PrivateCar,
-        _s: RT::RaceSituation,
+        _s: &'call RT::RaceSituation,
         _arena: &'track Bump,
     ) -> Self::RaceData<'module, 'track, 'race> {
     }
@@ -87,7 +87,7 @@ impl Robot for Tutorial1 {
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
         _car: &'call RT::PrivateCar,
-        _s: RT::RaceSituation,
+        _s: &'call RT::RaceSituation,
     ) {
     }
 
@@ -105,7 +105,7 @@ impl Robot for Tutorial1 {
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
         _car: &'call RT::PrivateCar,
-        _s: RT::RaceSituation,
+        _s: &'call RT::RaceSituation,
     ) -> CarControl {
         let mut res = CarControl::default();
         res.brake_cmd = 1.0f32;
@@ -135,7 +135,7 @@ impl Robot for Tutorial1 {
         _shared_track_data: &mut Option<Self::SharedTrackData<'module, 'track>>,
         _module_data: &mut Self::ModuleData<'module>,
         _car: &'call RT::PrivateCar,
-        _s: RT::RaceSituation,
+        _s: &'call RT::RaceSituation,
     ) -> ((), PitCmdCallbackResult) {
         ((), PitCmdCallbackResult::ReturnImmidiately)
     }

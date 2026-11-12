@@ -2,12 +2,13 @@ use std::{
     cell::LazyCell,
     cmp::Ordering,
     f32::consts::PI,
+    fmt::{Debug, Formatter},
     marker::PhantomData,
     ops::{Mul, Range},
 };
 
 use getset::{CopyGetters, Getters};
-use uom::ConstZero;
+use uom::{si::angle::degree, ConstZero};
 
 use crate::{
     algtools::{LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2},
@@ -35,7 +36,7 @@ enum SegmentLookup<'track, TTrackTypes: TrackTypes<'track>> {
     Greater(TTrackTypes::SegmentUnknown),
 }
 
-#[derive(Copy, Clone, Debug, Getters, CopyGetters)]
+#[derive(Copy, Clone, Getters, CopyGetters)]
 pub struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
     #[getset(get = "pub")]
     segment: TTrackTypes::SegmentUnknown,
@@ -49,6 +50,22 @@ pub struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
     to_left: Length,
     #[getset(get_copy = "pub")]
     to_right: Length,
+}
+
+impl<'track, TTrackTypes: TrackTypes<'track>> std::fmt::Debug
+    for SegmentLineFromStart<'track, TTrackTypes>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SegmentLineFromStart")
+            .field("segment id", &self.segment.id())
+            .field("segment type", &self.segment.seg_type_discriminant())
+            .field("loc_pos_type", &self.loc_pos_type)
+            .field("fraction", &self.fraction)
+            .field("to_middle", &self.to_middle)
+            .field("to_left", &self.to_left)
+            .field("to_right", &self.to_right)
+            .finish()
+    }
 }
 
 pub fn get_robottools<
@@ -127,7 +144,7 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
                     }
                 };
                 (seg.center().xy().with_rotation_angle(angle)
-                    << LengthVector2::from_length(sign * r, Length::ZERO))
+                    << LengthVector2::from_length(Length::ZERO, sign * r))
                 .to_point()
             }
             crate::c_api::track::TrackSegType::Straight(pos) => {
@@ -142,7 +159,8 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
                         to_right + seg.start_width() - *width
                     }
                 };
-                let vector = LengthVector2::from_length(tr, seg.length_from_start());
+
+                let vector = LengthVector2::from_length(seg.length_from_start(), -tr);
                 seg.vertex(crate::c_api::track::SegmentCorner::StartRight)
                     .xy()
                     + vector
@@ -156,6 +174,7 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
         nearby_seg: TTrackTypes::SegmentUnknown,
         loc_pos_type: LocPosType,
     ) -> Option<SegmentLineFromStart<'track, TTrackTypes>> {
+        println!("track_global_to_local");
         let mut found_seg = self.find_track_segment(&this, nearby_seg)?;
         found_seg.set_type(loc_pos_type);
         Some(found_seg)
@@ -209,33 +228,46 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
         seg: TTrackTypes::SegmentUnknown,
         global_pos: &LengthPoint2,
     ) -> SegmentLookup<'track, TTrackTypes> {
+        println!(
+            "Track direction of segment {} and {:?}",
+            seg.id(),
+            global_pos
+        );
         let global_pos = global_pos.with_rotation_angle(Angle::ZERO);
+        println!("global_pos: {:?}", global_pos);
 
         let (fraction, to_middle) = match seg.seg_type() {
             crate::c_api::track::TrackSegType::Corner(seg_corner) => {
+                println!("Corner");
                 let center = seg_corner
                     .center()
                     .xy()
                     .with_rotation_angle(seg_corner.angle(SegmentAngle::ZStart));
+                println!("center: {:?}", center);
                 let relative_to_center = global_pos.localize(&center);
+                println!("relative_to_center: {:?}", relative_to_center);
                 let relative_angle = relative_to_center.angle(
                     seg_corner
                         .seg_type_discriminant()
                         .try_into()
                         .expect("Corner is not straight"),
                 );
+                println!("relative_angle: {:?}", relative_angle.get::<degree>());
                 let fraction =
                     Self::closest_angle_to_range(relative_angle, Angle::ZERO..seg_corner.arc())
                         .value
                         / seg_corner.arc().value;
+                println!("fraction: {:?}", fraction);
                 let to_middle = relative_to_center.norm()
                     - Length::new::<meter>(f32::midpoint(
                         seg_corner.radius_left().get::<meter>(),
                         seg_corner.radius_right().get::<meter>(),
                     ));
+                println!("to_middle: {:?}", to_middle);
                 (fraction, to_middle)
             }
             crate::c_api::track::TrackSegType::Straight(seg_straight) => {
+                println!("Straight");
                 let global_pos_start_middle = LengthPoint3::midpoint(
                     &seg_straight.vertex(SegmentCorner::StartLeft),
                     &seg_straight.vertex(SegmentCorner::StartRight),
@@ -245,7 +277,7 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
                 let relative_to_start_middle = global_pos.localize(&global_pos_start_middle);
                 let fraction = relative_to_start_middle.to_vector().forward().value
                     / seg_straight.length().value;
-                (fraction, relative_to_start_middle.to_vector().right())
+                (fraction, relative_to_start_middle.to_vector().left())
             }
         };
         if fraction < f32::ZERO {
@@ -274,6 +306,11 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
             TrackSegType::Corner(seg) => start_angle + sign * seg.arc() * self.fraction,
             TrackSegType::Straight(_) => start_angle,
         }
+    }
+
+    pub fn width(&self) -> Length {
+        self.segment.start_width() * (1.0f32 - self.fraction)
+            + self.segment.end_width() * self.fraction
     }
 
     pub fn from_loc_pos(locpos: <TTrackTypes as TrackTypes<'track>>::TrkLocPosUnknown) -> Self {

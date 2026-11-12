@@ -2,7 +2,7 @@ use derive_more::From;
 use nalgebra::Point3;
 use uom::si::f32::Acceleration;
 
-use crate::prelude::*;
+use crate::{algtools::LengthVector3, prelude::*};
 
 #[derive(Copy, Clone, From)]
 struct CPosd<'this>(&'this crate::ffi::tPosd);
@@ -19,8 +19,14 @@ pub struct EulerAngle {
 
 pub trait Posd {
     fn xyz(&self) -> (f32, f32, f32);
+    fn point(&self) -> LengthPoint3;
     fn euler_angle(&self) -> (f32, f32, f32);
     fn rotation(&self) -> Rotation3;
+}
+
+pub trait PosLocalGlobal {
+    fn local_pos(&self) -> LengthVector3;
+    fn global_pos(&self) -> LengthPoint3;
 }
 
 pub trait DynPt {
@@ -52,6 +58,10 @@ impl<'this> Posd for CPosd<'this> {
     fn xyz(&self) -> (f32, f32, f32) {
         (self.0.x, self.0.y, self.0.z)
     }
+    fn point(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.0.x, self.0.y, self.0.z)
+    }
+
     fn euler_angle(&self) -> (f32, f32, f32) {
         (self.0.ax, self.0.ay, self.0.az)
     }
@@ -65,12 +75,36 @@ impl Posd for crate::ffi::tPosd {
         (self.x, self.y, self.z)
     }
 
+    fn point(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.x, self.y, self.z)
+    }
+
     fn euler_angle(&self) -> (f32, f32, f32) {
         (self.ax, self.ay, self.az)
     }
 
     fn rotation(&self) -> Rotation3 {
         Rotation3::from_euler_angles(self.ax, self.ay, self.az)
+    }
+}
+
+impl PosLocalGlobal for crate::ffi::tPosd {
+    fn local_pos(&self) -> LengthVector3 {
+        LengthVector3::from_meter(self.x, self.y, self.z)
+    }
+
+    fn global_pos(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.ax, self.ay, self.az)
+    }
+}
+
+impl<'this> PosLocalGlobal for CPosd<'this> {
+    fn local_pos(&self) -> LengthVector3 {
+        self.0.local_pos()
+    }
+
+    fn global_pos(&self) -> LengthPoint3 {
+        self.0.global_pos()
     }
 }
 

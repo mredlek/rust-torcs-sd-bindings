@@ -606,6 +606,7 @@ name = "tutorial2"
 version = "0.1.0"
 dependencies = [
  "bumpalo",
+ "getset",
  "strum",
  "torcs-sd-bindings",
  "uom",
