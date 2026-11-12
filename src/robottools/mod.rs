@@ -11,13 +11,13 @@ use getset::{CopyGetters, Getters};
 use uom::{si::angle::degree, ConstZero};
 
 use crate::{
-    algtools::{LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2},
+    algtools::{AngleExt as _, LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2},
     c_api::{
         car::DriverType::Robot,
         track::{
             tracktype, HasTrack, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide,
-            TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2, TrkLocPos,
-            TrkLocPosCorner, TrkLocPosStraight,
+            TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2,
+            TrackSegTypeDiscriminant, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight,
         },
     },
     ffi::tTrkLocPos,
@@ -212,15 +212,6 @@ impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
         }
     }
 
-    fn closest_angle_to_range(angle: Angle, best_range: Range<Angle>) -> Angle {
-        let min_angle = best_range.start - (best_range.end - best_range.start) / 2.0;
-        Angle::new::<radian>(
-            (angle + min_angle)
-                .get::<radian>()
-                .rem_euclid(std::f32::consts::TAU),
-        ) - angle
-    }
-
     fn track_direction(
         &self,
         seg: TTrack::SegmentUnknown,
@@ -231,12 +222,17 @@ impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
             seg.id(),
             global_pos
         );
-        let global_pos = global_pos.with_rotation_angle(Angle::ZERO);
         println!("global_pos: {:?}", global_pos);
 
         let (fraction, to_middle) = match seg.seg_type() {
             crate::c_api::track::TrackSegType::Corner(seg_corner) => {
-                println!("Corner");
+                println!(
+                    "Corner {} degrees, radius {:?} to {:?} ({:?})",
+                    seg_corner.arc().get::<degree>(),
+                    seg_corner.radius_left(),
+                    seg_corner.radius_right(),
+                    seg_corner.radius()
+                );
                 let center = seg_corner
                     .center()
                     .xy()
@@ -244,17 +240,18 @@ impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
                 println!("center: {:?}", center);
                 let relative_to_center = global_pos.localize(&center);
                 println!("relative_to_center: {:?}", relative_to_center);
-                let relative_angle = relative_to_center.angle(
-                    seg_corner
-                        .seg_type_discriminant()
-                        .try_into()
-                        .expect("Corner is not straight"),
-                );
+                let relative_angle = Angle::new::<radian>(QUARTER_TURN_ANGLE)
+                    - relative_to_center.angle(
+                        seg_corner
+                            .seg_type_discriminant()
+                            .try_into()
+                            .expect("Not a straight"),
+                    );
                 println!("relative_angle: {:?}", relative_angle.get::<degree>());
-                let fraction =
-                    Self::closest_angle_to_range(relative_angle, Angle::ZERO..seg_corner.arc())
-                        .value
-                        / seg_corner.arc().value;
+                let fraction = (relative_angle
+                    .closest_angle_to_range(Angle::ZERO..seg_corner.arc())
+                    / seg_corner.arc())
+                .get::<ratio>();
                 println!("fraction: {:?}", fraction);
                 let to_middle = relative_to_center.norm()
                     - Length::new::<meter>(f32::midpoint(
@@ -273,9 +270,9 @@ impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
                 .xy()
                 .with_rotation_angle(seg_straight.angle(SegmentAngle::ZStart));
                 let relative_to_start_middle = global_pos.localize(&global_pos_start_middle);
-                let fraction = relative_to_start_middle.to_vector().forward().value
-                    / seg_straight.length().value;
-                (fraction, relative_to_start_middle.to_vector().left())
+                let fraction =
+                    relative_to_start_middle.forward().value / seg_straight.length().value;
+                (fraction, relative_to_start_middle.left())
             }
         };
         if fraction < f32::ZERO {
@@ -290,7 +287,7 @@ impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
                 fraction,
                 to_right: to_middle - width / 2.0f32,
                 to_middle,
-                to_left: to_middle + width / 2.0f32,
+                to_left: width / 2.0f32 - to_middle,
             })
         }
     }
@@ -326,18 +323,18 @@ impl<'track, TTrack: Track<'track> + 'track> SegmentLineFromStart<'track, TTrack
     }
 
     fn extend_left(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
-        self.to_left -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
+        self.to_left += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
     fn reduce_left(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
-        self.to_left += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
+        self.to_left -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
     fn extend_right(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
-        self.to_right -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
+        self.to_right += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
     fn reduce_right(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
-        self.to_right += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
+        self.to_right -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
     fn move_left(&mut self) -> bool {

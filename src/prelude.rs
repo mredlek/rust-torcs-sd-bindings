@@ -28,6 +28,7 @@ pub use uom::si::length::meter;
 pub use uom::si::mass::kilogram;
 pub use uom::si::power::watt;
 pub use uom::si::pressure::bar;
+pub use uom::si::ratio::ratio;
 pub use uom::si::time::second;
 pub use uom::si::torque::newton_meter;
 pub use uom::si::velocity::meter_per_second;

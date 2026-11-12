@@ -1,7 +1,7 @@
 use std::f32::consts::{PI, TAU};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
-use std::ops::{Add, Shl, ShlAssign};
+use std::ops::{Add, Range, Shl, ShlAssign};
 
 use nalgebra::Isometry2;
 use uom::si::angle::degree;
@@ -91,6 +91,10 @@ impl LengthPoint2 {
 
     pub fn vector_from_origin(&self) -> LengthVector2 {
         LengthVector2(self.0 - NAlgPoint2::origin())
+    }
+    pub fn localize(&self, relative_to: &LengthGlobalIsometry2) -> LengthVector2 {
+        let rotation = Rotation2::new(-relative_to.view_angle.value);
+        LengthVector2(rotation.transform_vector(&(self.0 - relative_to.offset)))
     }
 }
 
@@ -184,6 +188,21 @@ impl LengthVector2 {
     }
     pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
         self.0
+    }
+
+    pub fn angle(&self, direction: AngleDirection) -> Angle {
+        Angle::new::<radian>(
+            (self.0.y.atan2(self.0.x)
+                * match direction {
+                    AngleDirection::Clockwise => -1.0f32,
+                    AngleDirection::AntiClockwise => 1.0f32,
+                })
+            .rem_euclid(TAU),
+        )
+    }
+
+    pub fn norm(&self) -> Length {
+        Length::new::<meter>(self.0.norm())
     }
 
     pub fn with_rotation_angle(&self, angle: Angle) -> LengthLocalIsometry2 {
@@ -352,8 +371,8 @@ impl LengthLocalIsometry2 {
         Angle::new::<radian>(f32::atan2(
             self.offset.y
                 * match direction {
-                    AngleDirection::Clockwise => -1.0f32,
-                    AngleDirection::AntiClockwise => 1.0f32,
+                    AngleDirection::Clockwise => 1.0f32,
+                    AngleDirection::AntiClockwise => -1.0f32,
                 },
             self.offset.x,
         ))
@@ -433,13 +452,29 @@ impl ShlAssign<Angle> for LengthLocalIsometry2 {
     }
 }
 
-pub trait AngleExt {
+pub trait AngleExt: Sized {
     fn norm_pi_pi(self) -> Self;
+    fn midpoint(&self, other: Self) -> Self;
+    fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self;
 }
 
 impl AngleExt for Angle {
     fn norm_pi_pi(self) -> Self {
         Angle::new::<radian>((self.get::<radian>() + PI).rem_euclid(TAU) - PI)
+    }
+
+    fn midpoint(&self, other: Self) -> Self {
+        (*self + other) / 2.0f32
+    }
+
+    fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self {
+        let midpoint = best_range.start.midpoint(best_range.end);
+        let min_angle = midpoint - -Angle::new::<radian>(PI);
+        Angle::new::<radian>(
+            (*self + min_angle)
+                .get::<radian>()
+                .rem_euclid(std::f32::consts::TAU),
+        ) - min_angle
     }
 }
 
