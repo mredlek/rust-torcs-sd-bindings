@@ -15,9 +15,9 @@ use crate::{
     c_api::{
         car::DriverType::Robot,
         track::{
-            tracktype, HasTrackTypes, LocPosType, SegmentAngle, SegmentCorner, Track,
-            TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType,
-            TrackSegType2, TrackTypes, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight,
+            tracktype, HasTrack, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide,
+            TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2, TrkLocPos,
+            TrkLocPosCorner, TrkLocPosStraight,
         },
     },
     ffi::tTrkLocPos,
@@ -25,21 +25,21 @@ use crate::{
     robot::{RobotTypesRace, RobotTypesTrack},
 };
 
-pub struct RobotTools<'track, TTrackTypes: TrackTypes<'track>>(PhantomData<&'track TTrackTypes>);
+pub struct RobotTools<'track, TTrack: Track<'track>>(PhantomData<&'track TTrack>);
 
 pub trait RobotToolsTrackSegExt {
     fn rt_width(&self, to_start: Length) -> Length;
 }
-enum SegmentLookup<'track, TTrackTypes: TrackTypes<'track>> {
-    Less(TTrackTypes::SegmentUnknown, PhantomData<&'track ()>),
-    Equal(SegmentLineFromStart<'track, TTrackTypes>),
-    Greater(TTrackTypes::SegmentUnknown),
+enum SegmentLookup<'track, TTrack: Track<'track>> {
+    Less(TTrack::SegmentUnknown, PhantomData<&'track ()>),
+    Equal(SegmentLineFromStart<'track, TTrack>),
+    Greater(TTrack::SegmentUnknown),
 }
 
 #[derive(Copy, Clone, Getters, CopyGetters)]
-pub struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
+pub struct SegmentLineFromStart<'track, TTrack: Track<'track>> {
     #[getset(get = "pub")]
-    segment: TTrackTypes::SegmentUnknown,
+    segment: TTrack::SegmentUnknown,
     #[getset(get_copy = "pub")]
     loc_pos_type: LocPosType,
     #[getset(get_copy = "pub")]
@@ -52,9 +52,7 @@ pub struct SegmentLineFromStart<'track, TTrackTypes: TrackTypes<'track>> {
     to_right: Length,
 }
 
-impl<'track, TTrackTypes: TrackTypes<'track>> std::fmt::Debug
-    for SegmentLineFromStart<'track, TTrackTypes>
-{
+impl<'track, TTrack: Track<'track>> std::fmt::Debug for SegmentLineFromStart<'track, TTrack> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SegmentLineFromStart")
             .field("segment id", &self.segment.id())
@@ -75,35 +73,35 @@ pub fn get_robottools<
     RT: RobotTypesRace<'module, 'track, 'race>,
 >(
     _types: &RT,
-) -> RobotTools<'track, <RT::Track as HasTrackTypes<'track>>::TrackTypes> {
+) -> RobotTools<'track, RT::Track> {
     RobotTools(PhantomData)
 }
 
-impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, TTrackTypes> {
+impl<'track: 'this, 'this, TTrack: Track<'track>> RobotTools<'track, TTrack> {
     pub fn new(_track: impl Track<'track>) -> Self {
         RobotTools(PhantomData)
     }
 
-    pub fn width_at_fraction(this: &TTrackTypes::SegmentUnknown, fraction: f32) -> Length {
+    pub fn width_at_fraction(this: &TTrack::SegmentUnknown, fraction: f32) -> Length {
         this.start_width() * (1.0f32 - fraction) + this.end_width()
     }
 
     pub fn track_get_width_corner(
         &self,
-        this: &TTrackTypes::SegmentCorner,
+        this: &TTrack::SegmentCorner,
         arc_to_start: Angle,
     ) -> Length {
         this.start_width() + arc_to_start.value * this.kyl()
     }
     pub fn track_get_width_straight(
         &self,
-        this: &TTrackTypes::SegmentStraight,
+        this: &TTrack::SegmentStraight,
         to_start: Length,
     ) -> Length {
         this.start_width() + to_start * this.kyl().value
     }
 
-    fn track_get_width_location(&self, pos: &TTrackTypes::TrkLocPosUnknown) -> Length {
+    fn track_get_width_location(&self, pos: &TTrack::TrkLocPosUnknown) -> Length {
         match pos.seg_type() {
             crate::c_api::track::TrackSegType::Corner(pos) => {
                 self.track_get_width_corner(&pos.seg_corner(), pos.arc_to_start())
@@ -116,7 +114,7 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
 
     pub fn track_local_to_global(
         &self,
-        pos: &TTrackTypes::TrkLocPosUnknown,
+        pos: &TTrack::TrkLocPosUnknown,
         flag: TrackRelativeSide,
     ) -> LengthPoint2 {
         let width = LazyCell::new(|| self.track_get_width_location(pos));
@@ -171,9 +169,9 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
     pub fn track_global_to_local(
         &self,
         this: LengthPoint2,
-        nearby_seg: TTrackTypes::SegmentUnknown,
+        nearby_seg: TTrack::SegmentUnknown,
         loc_pos_type: LocPosType,
-    ) -> Option<SegmentLineFromStart<'track, TTrackTypes>> {
+    ) -> Option<SegmentLineFromStart<'track, TTrack>> {
         println!("track_global_to_local");
         let mut found_seg = self.find_track_segment(&this, nearby_seg)?;
         found_seg.set_type(loc_pos_type);
@@ -183,8 +181,8 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
     fn find_track_segment(
         &self,
         this: &LengthPoint2,
-        mut nearby_seg: TTrackTypes::SegmentUnknown,
-    ) -> Option<SegmentLineFromStart<'track, TTrackTypes>> {
+        mut nearby_seg: TTrack::SegmentUnknown,
+    ) -> Option<SegmentLineFromStart<'track, TTrack>> {
         let mut direction = Ordering::Equal;
         let seg_id = nearby_seg.id();
         loop {
@@ -225,9 +223,9 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
 
     fn track_direction(
         &self,
-        seg: TTrackTypes::SegmentUnknown,
+        seg: TTrack::SegmentUnknown,
         global_pos: &LengthPoint2,
-    ) -> SegmentLookup<'track, TTrackTypes> {
+    ) -> SegmentLookup<'track, TTrack> {
         println!(
             "Track direction of segment {} and {:?}",
             seg.id(),
@@ -298,7 +296,7 @@ impl<'track: 'this, 'this, TTrackTypes: TrackTypes<'track>> RobotTools<'track, T
     }
 }
 
-impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'track, TTrackTypes> {
+impl<'track, TTrack: Track<'track> + 'track> SegmentLineFromStart<'track, TTrack> {
     pub fn angle(&self) -> Angle {
         let start_angle = self.segment.angle(SegmentAngle::ZStart);
         let sign = -self.segment.seg_type_discriminant().sign_f32();
@@ -313,7 +311,7 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
             + self.segment.end_width() * self.fraction
     }
 
-    pub fn from_loc_pos(locpos: <TTrackTypes as TrackTypes<'track>>::TrkLocPosUnknown) -> Self {
+    pub fn from_loc_pos(locpos: <TTrack as Track<'track>>::TrkLocPosUnknown) -> Self {
         Self {
             segment: locpos.seg(),
             loc_pos_type: locpos.type_(),
@@ -327,23 +325,19 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
         }
     }
 
-    fn extend_left(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
-        self.to_left -=
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
+    fn extend_left(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
+        self.to_left -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
-    fn reduce_left(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
-        self.to_left +=
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
+    fn reduce_left(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
+        self.to_left += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
-    fn extend_right(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
-        self.to_right -=
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
+    fn extend_right(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
+        self.to_right -= RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
-    fn reduce_right(&mut self, segment: &tracktype!(TTrackTypes;SegmentUnknown)) {
-        self.to_right +=
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(segment, self.fraction);
+    fn reduce_right(&mut self, segment: &tracktype!(TTrack;SegmentUnknown)) {
+        self.to_right += RobotTools::<'track, TTrack>::width_at_fraction(segment, self.fraction);
     }
 
     fn move_left(&mut self) -> bool {
@@ -351,9 +345,8 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
             return false;
         };
         let current_width =
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(&self.segment, self.fraction);
-        let next_width =
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(&next_seg, self.fraction);
+            RobotTools::<'track, TTrack>::width_at_fraction(&self.segment, self.fraction);
+        let next_width = RobotTools::<'track, TTrack>::width_at_fraction(&next_seg, self.fraction);
 
         self.to_right += current_width;
         self.to_middle += (current_width + next_width) / 2.0f32;
@@ -366,9 +359,8 @@ impl<'track, TTrackTypes: TrackTypes<'track> + 'track> SegmentLineFromStart<'tra
             return false;
         };
         let current_width =
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(&self.segment, self.fraction);
-        let next_width =
-            RobotTools::<'track, TTrackTypes>::width_at_fraction(&next_seg, self.fraction);
+            RobotTools::<'track, TTrack>::width_at_fraction(&self.segment, self.fraction);
+        let next_width = RobotTools::<'track, TTrack>::width_at_fraction(&next_seg, self.fraction);
 
         self.to_right -= current_width;
         self.to_middle -= (current_width + next_width) / 2.0f32;

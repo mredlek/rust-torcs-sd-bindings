@@ -3,7 +3,7 @@ use std::{borrow::Borrow, marker::PhantomData, ops::Deref};
 use crate::{
     c_api::{
         car::{CCar, Car, DriverType},
-        track::{tracktype, CTrackTypes, TrackTypes},
+        track::{tracktype, CTrack},
         CallScope,
     },
     prelude::*,

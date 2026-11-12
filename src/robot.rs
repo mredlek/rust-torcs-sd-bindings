@@ -9,7 +9,7 @@ use crate::c_api::car::{CCar, Car, CarControl, CarWithPrivate};
 use crate::c_api::raceman::{CSituation, RaceSituation, TrackSituation};
 use crate::c_api::robot::{CCarSettings, PitCmdCallbackResult};
 use crate::c_api::string::IntoTorcsOwned;
-use crate::c_api::track::{CTrack, CTrackTypes, Surface, Track};
+use crate::c_api::track::{CTrack, Surface, Track};
 
 pub struct RobotModuleBuilder {
     fixed_drivers: Vec<RobotModuleDriverBuilder>,

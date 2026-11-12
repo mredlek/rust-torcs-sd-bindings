@@ -9,7 +9,7 @@ use torcs_sd_bindings::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
         raceman::TrackSituation,
         tgf::Posd,
-        track::{HasTrackTypes, LocPosType, TrkLocPos as _},
+        track::{HasTrack, LocPosType, TrkLocPos as _},
     },
     prelude::*,
     robot::{RobotTypesRace, RobotTypesTrack},
@@ -130,7 +130,7 @@ impl Recovery {
         self.previousTime = situation.current_time();
         let local_pos = SegmentLineFromStart::<
             '_,
-            <<RT as RobotTypesTrack<'module, 'track>>::Track as HasTrackTypes<'track>>::TrackTypes,
+            <RT as RobotTypesTrack<'module, 'track>>::Track,
         >::from_loc_pos(car.trkpos());
         let track_angle = local_pos.angle();
         println!("track_angle {}", track_angle.get::<degree>());
@@ -282,7 +282,7 @@ pub(crate) fn drive_normally<
     car: &'this RT::PrivateCar,
     _situation: &'this RT::RaceSituation,
     mut angle: Angle,
-    pos: SegmentLineFromStart<'track, <RT::Track as HasTrackTypes<'track>>::TrackTypes>,
+    pos: SegmentLineFromStart<'track, RT::Track>,
 ) -> CarControl {
     let mut control = CarControl::default();
     angle -= Angle::new::<radian>((pos.to_middle() / pos.width()).get::<uom::si::ratio::ratio>());

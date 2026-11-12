@@ -4,9 +4,7 @@ use std::{ffi::CStr, marker::PhantomData};
 use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
 use crate::c_api::list::{TqList, TqListHead};
 use crate::c_api::tgf::{DynPt, PosLocalGlobal, Posd, Pt3D};
-use crate::c_api::track::{
-    tracktype, CTrack, CTrackSeg, CTrackTypes, CTrkLocPos, HasTrackTypes, Track, TrkLocPos,
-};
+use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track, TrkLocPos};
 use crate::c_api::{raceman, CallScopable, CallScope};
 use crate::ffi::{tCarPenaltyHead, tPrivCar};
 use crate::prelude::*;
@@ -183,9 +181,7 @@ impl TryFrom<i32> for DriverType {
     }
 }
 
-pub trait Car<'track> {
-    type Track: Track<'track>;
-
+pub trait Car<'track>: HasTrack<'track> {
     fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>>;
     fn init<'this>(&'this self) -> CallScope<'this, impl CarInit<'track>>;
     fn index(&self) -> i32;
@@ -231,7 +227,7 @@ pub trait Car<'track> {
     //private
 
     fn corner(&self, corner: CarCorner) -> impl PosLocalGlobal;
-    fn trkpos(&self) -> tracktype!(Self::Track ;; TrkLocPosUnknown);
+    fn trkpos(&self) -> tracktype!(Self ;; TrkLocPosUnknown);
 }
 
 pub trait CarWithPrivate<'track>: Car<'track> {
@@ -306,10 +302,8 @@ pub trait CarPrivate<'track> {
     fn rep_cmd_max_clicks(&self) -> i32;
     fn brake_repartition_cmd(&self) -> i32;
     fn other_surface_contribution(&self, corner: CarCorner) -> f32;
-    fn other_surface_seg(
-        &self,
-        corner: CarCorner,
-    ) -> Option<tracktype!(<Self::Car as Car<'track>>::Track;;SegmentUnknown)>;
+    fn other_surface_seg(&self, corner: CarCorner)
+        -> Option<tracktype!(Self::Car;;SegmentUnknown)>;
 }
 
 pub trait CarRaceInfo<'track> {
@@ -344,9 +338,11 @@ impl<'track> CarWithPrivate<'track> for CCar<'track> {
     }
 }
 
-impl<'track> Car<'track> for CCar<'track> {
+impl<'track> HasTrack<'track> for CCar<'track> {
     type Track = CTrack<'track>;
+}
 
+impl<'track> Car<'track> for CCar<'track> {
     fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>> {
         CallScope::new(CCar(self.0, PhantomData))
     }
@@ -643,7 +639,7 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
     fn other_surface_seg(
         &self,
         corner: CarCorner,
-    ) -> Option<tracktype!(<Self::Car as Car<'track>>::Track;;SegmentUnknown)> {
+    ) -> Option<tracktype!(Self::Car;;SegmentUnknown)> {
         Some(self.ccar_priv_().otherSurfaceSeg[corner as i32 as usize])
             .filter(|p| !p.is_null())
             .map(|p| unsafe { CTrackSeg::from_ptr(p) })
