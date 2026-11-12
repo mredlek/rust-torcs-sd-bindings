@@ -1,12 +1,10 @@
 use std::borrow::Borrow as _;
 use std::{ffi::CStr, marker::PhantomData};
 
-use crate::algtools::{LengthGlobalIsometry2, LengthLocalIsometry2};
-use crate::c_api::list::{TqList, TqListHead};
+use crate::c_api::list::TqList;
 use crate::c_api::tgf::{DynPt, PosLocalGlobal, Posd, Pt3D};
-use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track, TrkLocPos};
-use crate::c_api::{raceman, CallScopable, CallScope};
-use crate::ffi::{tCarPenaltyHead, tPrivCar};
+use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track};
+use crate::c_api::{CallScopable, CallScope};
 use crate::prelude::*;
 use bitflags::bitflags;
 use derive_more::TryFrom;

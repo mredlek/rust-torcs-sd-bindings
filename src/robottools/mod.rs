@@ -1,28 +1,20 @@
 use std::{
     cell::LazyCell,
     cmp::Ordering,
-    f32::consts::PI,
-    fmt::{Debug, Formatter},
     marker::PhantomData,
-    ops::{Mul, Range},
 };
 
 use getset::{CopyGetters, Getters};
 use uom::{si::angle::degree, ConstZero};
 
 use crate::{
-    algtools::{AngleExt as _, LengthGlobalIsometry2, LengthLocalIsometry2, LengthVector2},
-    c_api::{
-        car::DriverType::Robot,
-        track::{
-            tracktype, HasTrack, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide,
-            TrackSeg, TrackSegCorner, TrackSegStraight, TrackSegType, TrackSegType2,
-            TrackSegTypeDiscriminant, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight,
+    algtools::{AngleExt as _, LengthVector2},
+    c_api::track::{
+            tracktype, LocPosType, SegmentAngle, SegmentCorner, Track, TrackRelativeSide,
+            TrackSeg, TrackSegCorner, TrackSegType, TrackSegType2, TrkLocPos, TrkLocPosCorner, TrkLocPosStraight,
         },
-    },
-    ffi::tTrkLocPos,
     prelude::*,
-    robot::{RobotTypesRace, RobotTypesTrack},
+    robot::RobotTypesRace,
 };
 
 pub struct RobotTools<'track, TTrack: Track<'track>>(PhantomData<&'track TTrack>);

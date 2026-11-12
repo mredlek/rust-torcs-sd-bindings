@@ -1,4 +1,4 @@
-use crate::{c_api::tgf::Pt3D, ffi::tTrkLocPos, prelude::*};
+use crate::{c_api::tgf::Pt3D, prelude::*};
 use bitflags::bitflags;
 use derive_more::TryFrom;
 use std::{ffi::CStr, marker::PhantomData};

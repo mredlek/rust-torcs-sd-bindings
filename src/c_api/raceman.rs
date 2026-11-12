@@ -1,13 +1,12 @@
-use std::{borrow::Borrow, marker::PhantomData, ops::Deref};
+use std::{marker::PhantomData, ops::Deref};
 
 use crate::{
     c_api::{
         car::{CCar, Car, DriverType},
-        track::{tracktype, CTrack},
         CallScope,
     },
     prelude::*,
-    robot::{RobotTypesCapi, RobotTypesModule, RobotTypesRace, RobotTypesTrack},
+    robot::{RobotTypesCapi, RobotTypesRace, RobotTypesTrack},
 };
 use bitflags::bitflags;
 

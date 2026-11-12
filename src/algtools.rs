@@ -1,11 +1,8 @@
 use std::f32::consts::{PI, TAU};
 use std::fmt::{Debug, Formatter};
-use std::marker::PhantomData;
 use std::ops::{Add, Range, Shl, ShlAssign};
 
-use nalgebra::Isometry2;
 use uom::si::angle::degree;
-use uom::ConstZero;
 
 use crate::{c_api::track::TrackSegTypeDiscriminant, prelude::*};
 

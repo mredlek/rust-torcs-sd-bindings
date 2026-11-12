@@ -1,7 +1,4 @@
-use crate::{
-    c_api::{CallScopable, CallScope},
-    ffi::tCarPenaltyHead,
-};
+use crate::c_api::CallScope;
 
 pub trait TqListItem {
     type Head: TqListHead<Item = Self>;
