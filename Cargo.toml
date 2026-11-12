@@ -1,5 +1,5 @@
 [workspace]
-members=["tutorial1", "tutorial2"]
+members=["tutorial1", "tutorial2", "tutorial3"]
 
 [package]
 name = "torcs-sd-bindings"
