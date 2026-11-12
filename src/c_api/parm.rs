@@ -5,9 +5,9 @@ use std::{
     borrow::Cow, ffi::{CStr, CString, c_void}, marker::PhantomData, os::unix::ffi::OsStrExt, path::Path,
 };
 
-struct Parm(*mut c_void);
+pub struct Parm(*mut c_void);
 
-trait ParmPath {
+pub trait ParmPath {
     fn build_cstr(&self, s: &mut String);
 }
 
@@ -64,7 +64,7 @@ pub struct PathString<'this, P: ParmPath> { path: &'this P, key: &'static CStr }
 
 impl<'this, P: ParmPath> PathNumber<'this, P> 
 {
-    fn get(&self, parm: &Parm, def: f32) -> f32
+    pub fn get(&self, parm: &Parm, def: f32) -> f32
     {
         let mut path = String::new();
         self.path.build_cstr(&mut path);
@@ -74,7 +74,7 @@ impl<'this, P: ParmPath> PathNumber<'this, P>
 }
 impl<'this, P: ParmPath> PathString<'this, P> 
 {
-    fn get<'a>(&self, parm: &'a Parm, def: &'a CStr) -> Cow<'a, str>
+    pub fn get<'a>(&self, parm: &'a Parm, def: &'a CStr) -> Cow<'a, str>
     {
         let mut path = String::new();
         self.path.build_cstr(&mut path);
@@ -85,8 +85,8 @@ impl<'this, P: ParmPath> PathString<'this, P>
 
 macro_rules! xmlfile {
     (root($name:ident, $inner:tt)) => {
-        #[derive(Clone)]
-        struct $name;
+        #[derive(Clone, Debug)]
+        pub struct $name;
         impl ParmPath for $name
         {
             fn build_cstr(&self, _s:&mut String)
@@ -97,8 +97,8 @@ macro_rules! xmlfile {
         xmlfile!(imp section($name, $inner));
     };
     (def $parent:ident: section($name:ident, $xmlname:literal)) => {
-        #[derive(Clone)]
-        struct $name {
+        #[derive(Clone, Debug)]
+        pub struct $name {
             parent: $parent
         }
         impl ParmPath for $name
@@ -114,8 +114,8 @@ macro_rules! xmlfile {
         }
     };
     (def $parent:ident: list($name:ident, $xmlname:literal, $start:literal..)) => {
-        #[derive(Clone)]
-        struct $name {
+        #[derive(Clone, Debug)]
+        pub struct $name {
             index: usize,
             parent: $parent
         }
@@ -157,7 +157,7 @@ macro_rules! xmlfile {
     };
     (defitem, $parent:ident, $name:ident: number($xmlname:literal)) => {};
     (implitem, $name:ident: number($xmlname:literal)) => {
-        fn $name<'a>(&'a self) -> PathNumber<'a, Self>
+        pub fn $name<'a>(&'a self) -> PathNumber<'a, Self>
         {
             PathNumber { path: self, key: $xmlname }
         }
@@ -165,7 +165,7 @@ macro_rules! xmlfile {
     };
     (defitem, $parent:ident, $name:ident: number($unit:ty, $xmlname:literal)) => {};
     (implitem, $name:ident: number($unit:ty, $xmlname:literal)) => {
-        fn $name<'a>(&'a self) -> PathUnit<'a, Self, $unit>
+        pub fn $name<'a>(&'a self) -> PathUnit<'a, Self, $unit>
         {
             PathUnit { path: self, key: $xmlname, unit: PhantomData }
         }
@@ -173,7 +173,7 @@ macro_rules! xmlfile {
     };
     (defitem, $parent:ident, $name:ident: string($xmlname:literal)) => {};
     (implitem, $name:ident: string($xmlname:literal)) => {
-        fn $name<'a>(&'a self) -> PathString<'a, Self>
+        pub fn $name<'a>(&'a self) -> PathString<'a, Self>
         {
             PathString { path: self, key: $xmlname }
         }
@@ -184,7 +184,7 @@ macro_rules! xmlfile {
         xmlfile!(imp section($innerty, $inner));
     };
     (implitem, $name:ident: section($innerty:ident, $xmlname:literal, $inner:tt)) => {
-        fn $name(self) -> $innerty
+        pub fn $name(self) -> $innerty
         {
             $innerty { parent: self }
         }
@@ -194,32 +194,12 @@ macro_rules! xmlfile {
         xmlfile!(imp list($innerty, $inner));
     };
     (implitem, $name:ident: list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
-        fn $name(self, index: usize) -> $innerty
+        pub fn $name(self, index: usize) -> $innerty
         {
             $innerty { parent: self, index }
         }
     };
 }
-
-/*
-macro_rules! xmlfile {
-    ($root:ident: { $($item:ident: $($content:tt)*),* }) => {
-        $(xmlfile!(_sectionitem, $root, $item: $($content)*))*;
-    };
-    (_sectionitem, $parent: ident, $item_ident:ident: section($item_name:literal, { $($item:ident: $($content:tt)*)* } )) => {
-        $(xmlfile!(_sectionitem, $item_ident, $item: $($content)*))*
-    };
-    (_sectionitem, $parent:ident, $item_ident:ident: string($item_name:literal)) => {};
-    (_sectionitem, $parent:ident, $item_ident:ident: number(rpm, $item_name:literal)) => {};
-}
-
-xmlfile!(CarModel: {
-    graphic: section(b"Graphic", {
-        wheel_texture: string(b"wheel texture"),
-        tachometer_min_value: number(rpm, b"tachometer min value")
-    })
-});
-*/
 
 xmlfile!(root(XmlCarModel, 
     { 
@@ -243,39 +223,8 @@ xmlfile!(root(XmlCarModel,
         })
     }));
 
-macro_rules! get_num_typed {
-    (($get_name:ident, $get_cur_name:ident) -> <$ty:ty>::get<$tyunit:ty>($unit:literal)) => {
-        fn $get_name<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: $ty) -> $ty {
-            <$ty>::new::<$tyunit>(unsafe {
-                crate::ffi::GfParmGetNum(
-                    self.0,
-                    path.as_ptr(),
-                    key.as_ptr(),
-                    $unit.as_ptr() as *const i8,
-                    <$ty>::get::<$tyunit>(&num),
-                )
-            })
-        }
-        fn $get_cur_name<'this>(
-            &'this self,
-            path: &'this CStr,
-            key: &'static CStr,
-            num: $ty,
-        ) -> $ty {
-            <$ty>::new::<$tyunit>(unsafe {
-                crate::ffi::GfParmGetCurNum(
-                    self.0,
-                    path.as_ptr(),
-                    key.as_ptr(),
-                    $unit.as_ptr() as *const i8,
-                    <$ty>::get::<$tyunit>(&num),
-                )
-            })
-        }
-    };
-}
 impl Parm {
-    fn read(path: &impl AsRef<Path>, mode: i32) -> Result<Self, ()> {
+    pub fn read(path: &impl AsRef<Path>, mode: i32) -> Result<Self, ()> {
         let ptr = unsafe {
             crate::ffi::GfParmReadFile(
                 path.as_ref().as_os_str().as_bytes().as_ptr() as *const i8,
@@ -289,14 +238,14 @@ impl Parm {
         }
     }
 
-    fn name(&self) -> &CStr {
+    pub fn name(&self) -> &CStr {
         unsafe { CStr::from_ptr(crate::ffi::GfParmGetName(self.0)) }
     }
-    fn filename(&self) -> &CStr {
+    pub fn filename(&self) -> &CStr {
         unsafe { CStr::from_ptr(crate::ffi::GfParmGetFileName(self.0)) }
     }
 
-    fn get_str<'this>(
+    pub fn get_str<'this>(
         &'this self,
         path: &CStr,
         key: &CStr,
@@ -312,7 +261,7 @@ impl Parm {
             .to_string_lossy()
         }
     }
-    fn get_cur_str<'this>(
+    pub fn get_cur_str<'this>(
         &'this self,
         path: &'this CStr,
         key: &'static CStr,
@@ -329,22 +278,22 @@ impl Parm {
         }
     }
 
-    fn get_num<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: f32) -> f32 {
+    pub fn get_num<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: f32) -> f32 {
         unsafe {
             crate::ffi::GfParmGetNum(self.0, path.as_ptr(), key.as_ptr(), std::ptr::null(), num)
         }
     }
-    fn get_cur_num<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: f32) -> f32 {
+    pub fn get_cur_num<'this>(&'this self, path: &'this CStr, key: &'static CStr, num: f32) -> f32 {
         unsafe {
             crate::ffi::GfParmGetCurNum(self.0, path.as_ptr(), key.as_ptr(), std::ptr::null(), num)
         }
     }
-    fn get_num_unit<'this, Unit: TorcsUnit>(&'this self, path: &'this CStr, key: &'static CStr, num: Unit) -> Unit {
+    pub fn get_num_unit<'this, Unit: TorcsUnit>(&'this self, path: &'this CStr, key: &'static CStr, num: Unit) -> Unit {
         Unit::to_unit(unsafe {
             crate::ffi::GfParmGetNum(self.0, path.as_ptr(), key.as_ptr(), Unit::TORCS_NAME.as_ptr() as *const i8, Unit::from_unit(num))
         })
     }
-    fn get_cur_num_unit<'this, Unit: TorcsUnit>(&'this self, path: &'this CStr, key: &'static CStr, num: Unit) -> Unit {
+    pub fn get_cur_num_unit<'this, Unit: TorcsUnit>(&'this self, path: &'this CStr, key: &'static CStr, num: Unit) -> Unit {
         Unit::to_unit(
         unsafe {
             crate::ffi::GfParmGetCurNum(self.0, path.as_ptr(), key.as_ptr(), Unit::TORCS_NAME.as_ptr() as *const i8, Unit::from_unit(num))
