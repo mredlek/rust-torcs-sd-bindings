@@ -25,10 +25,6 @@ use crate::recovery::Recovery;
 #[allow(dead_code)]
 struct Tutorial3 {}
 
-struct Tutorial3Track<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track>> {
-    track: <RT as RobotTypesTrack<'module, 'track>>::Track,
-}
-
 struct Tutorial3Race {
     recovery: recovery::Recovery,
 }
@@ -41,7 +37,7 @@ static BARRIER_ON_LEFT: bool = true;
 impl Robot for Tutorial3 {
     type ModuleData<'module, RT: RobotTypesModule<'module> + 'static> = ();
     type SharedTrackData<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + 'static> =
-        Tutorial3Track<'module, 'track, RT>;
+        ();
 
     type TrackData<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + 'static> = ();
 
@@ -80,11 +76,9 @@ impl Robot for Tutorial3 {
         'call,
         RT: torcs_sd_bindings::robot::RobotTypesTrack<'module, 'track> + 'static,
     >(
-        args: RobotArgsNewTrack<'module, 'track, 'call, RT, Self>,
+        _args: RobotArgsNewTrack<'module, 'track, 'call, RT, Self>,
         _arena: &'track Bump,
     ) -> (Self::TrackData<'module, 'track, RT>, Option<CCarSettings>) {
-        args.shared_track
-            .replace(Tutorial3Track { track: args.track });
         ((), None)
     }
 
