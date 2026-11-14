@@ -388,6 +388,61 @@ impl LengthLocalIsometry2 {
     }*/
 }
 
+pub type SpringRate = Quantity<
+    uom::si::ISQ<
+        uom::typenum::Z0,
+        uom::typenum::P1,
+        uom::typenum::N2,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+    >,
+    uom::si::SI<f32>,
+    f32,
+>;
+pub type SpringRate64 = Quantity<
+    uom::si::ISQ<
+        uom::typenum::Z0,
+        uom::typenum::P1,
+        uom::typenum::N2,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+    >,
+    uom::si::SI<f64>,
+    f64,
+>;
+
+pub type SpringRatePerTime = Quantity<
+    uom::si::ISQ<
+        uom::typenum::Z0,
+        uom::typenum::P1,
+        uom::typenum::N3,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+    >,
+    uom::si::SI<f32>,
+    f32,
+>;
+
+pub type SpringRatePerTime64 = Quantity<
+    uom::si::ISQ<
+        uom::typenum::Z0,
+        uom::typenum::P1,
+        uom::typenum::N3,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+        uom::typenum::Z0,
+    >,
+    uom::si::SI<f64>,
+    f64,
+>;
+
 impl Shl<LengthVector2> for LengthGlobalIsometry2 {
     type Output = Self;
 

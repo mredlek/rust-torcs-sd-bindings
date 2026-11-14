@@ -214,6 +214,7 @@ pub trait Track<'track> {
     //fn pits(&self) -> f32;
     fn seg(&self) -> Self::SegmentUnknown;
     //fn surfaces(&self) -> List<impl Surface<'track>>
+    fn seg_iter(&self) -> impl Iterator<Item = Self::SegmentUnknown>;
 
     fn min(&self) -> LengthPoint3;
     fn max(&self) -> LengthPoint3;
@@ -521,6 +522,25 @@ impl<'track> Track<'track> for CTrack<'track> {
 
     fn max(&self) -> LengthPoint3 {
         unsafe { *self.0 }.max.point()
+    }
+
+    fn seg_iter(&self) -> impl Iterator<Item = Self::SegmentUnknown> {
+        let seg = self.seg();
+        TrackSegIter(Some(seg), seg.id())
+    }
+}
+
+struct TrackSegIter<'track>(Option<CTrackSeg<'track>>, i32);
+
+impl<'track> Iterator for TrackSegIter<'track> {
+    type Item = CTrackSeg<'track>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let next = self.0.take();
+        self.0 = next
+            .and_then(|seg| seg.next_trackseg())
+            .filter(|seg| seg.id() != self.1);
+        next
     }
 }
 

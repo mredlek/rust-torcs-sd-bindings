@@ -2,6 +2,7 @@ pub use crate::algtools::{
     AccelerationVector3, Length64Point2, Length64Point3, LengthPoint2, LengthPoint3,
     QuantityFrom64Ext, QuantityTo64Ext, VelocityVector3,
 };
+pub use crate::algtools::{SpringRate, SpringRate64, SpringRatePerTime, SpringRatePerTime64};
 pub use nalgebra::Point2 as NAlgPoint2;
 pub use nalgebra::Point3 as NAlgPoint3;
 pub use nalgebra::Vector2 as NAlgVector2;
@@ -12,6 +13,7 @@ pub use uom::si::angular_velocity::revolution_per_minute;
 pub use uom::si::f32::Acceleration;
 pub use uom::si::f32::Angle;
 pub use uom::si::f32::AngularVelocity;
+pub use uom::si::f32::Force;
 pub use uom::si::f32::Length;
 pub use uom::si::f32::Mass;
 pub use uom::si::f32::Power;
@@ -23,6 +25,7 @@ pub use uom::si::f32::Volume;
 pub use uom::si::f64::Acceleration as Acceleration64;
 pub use uom::si::f64::Angle as Angle64;
 pub use uom::si::f64::AngularVelocity as AngularVelocity64;
+pub use uom::si::f64::Force as Force64;
 pub use uom::si::f64::Length as Length64;
 pub use uom::si::f64::Mass as Mass64;
 pub use uom::si::f64::Power as Power64;
@@ -31,6 +34,7 @@ pub use uom::si::f64::Time as Time64;
 pub use uom::si::f64::Torque as Torque64;
 pub use uom::si::f64::Velocity as Velocity64;
 pub use uom::si::f64::Volume as Volume64;
+pub use uom::si::force::newton;
 pub use uom::si::length::meter;
 pub use uom::si::mass::kilogram;
 pub use uom::si::power::watt;

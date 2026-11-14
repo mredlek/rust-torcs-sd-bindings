@@ -1,6 +1,6 @@
 use uom::si::{angular_velocity::radian_per_second, pressure::pascal};
 
-use crate::{c_api::car::CarCorner, prelude::*};
+use crate::{c_api::car::{CarCorner, CarEnd}, prelude::*};
 use std::{
     borrow::Cow, ffi::{CStr, CString, c_void}, marker::PhantomData, os::unix::ffi::OsStrExt, path::Path,
 };
@@ -54,6 +54,133 @@ impl From<CarCorner> for XmlCarModelCarCorner
         Self(value)
     }
 }
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelSuspensionCarCorner(CarCorner);
+
+impl SectionName for XmlCarModelSuspensionCarCorner
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarCorner::FrontRight => "Front Right Suspension",
+            CarCorner::FrontLeft => "Front Left Suspension",
+            CarCorner::RearRight => "Rear Right Suspension",
+            CarCorner::RearLeft => "Rear Left Suspension",
+        }
+    }
+}
+
+impl From<CarCorner> for XmlCarModelSuspensionCarCorner
+{
+    fn from(value: CarCorner) -> Self {
+        Self(value)
+    }
+}
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelBrakeCarCorner(CarCorner);
+
+impl SectionName for XmlCarModelBrakeCarCorner
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarCorner::FrontRight => "Front Right Brake",
+            CarCorner::FrontLeft => "Front Left Brake",
+            CarCorner::RearRight => "Rear Right Brake",
+            CarCorner::RearLeft => "Rear Left Brake",
+        }
+    }
+}
+
+impl From<CarCorner> for XmlCarModelBrakeCarCorner
+{
+    fn from(value: CarCorner) -> Self {
+        Self(value)
+    }
+}
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelWingCarEnd(CarEnd);
+
+impl SectionName for XmlCarModelWingCarEnd
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarEnd::Front => "Front Wing",
+            CarEnd::Rear => "Rear Wing"
+        }
+    }
+}
+
+impl From<CarEnd> for XmlCarModelWingCarEnd
+{
+    fn from(value: CarEnd) -> Self {
+        Self(value)
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelAxelCarEnd(CarEnd);
+
+impl SectionName for XmlCarModelAxelCarEnd
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarEnd::Front => "Front Axle",
+            CarEnd::Rear => "Rear Axle"
+        }
+    }
+}
+
+impl From<CarEnd> for XmlCarModelAxelCarEnd
+{
+    fn from(value: CarEnd) -> Self {
+        Self(value)
+    }
+}
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelDifferentialCarEnd(CarEnd);
+
+impl SectionName for XmlCarModelDifferentialCarEnd
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarEnd::Front => "Front Differential",
+            CarEnd::Rear => "Rear Differential"
+        }
+    }
+}
+
+impl From<CarEnd> for XmlCarModelDifferentialCarEnd
+{
+    fn from(value: CarEnd) -> Self {
+        Self(value)
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelAntiRollBarCarEnd(CarEnd);
+
+impl SectionName for XmlCarModelAntiRollBarCarEnd
+{
+    fn section_name(&self) -> &'static str
+    {
+        match self.0 {
+            CarEnd::Front => "Front Anti-Roll Bar",
+            CarEnd::Rear => "Rear Anti-Roll Bar"
+        }
+    }
+}
+
+impl From<CarEnd> for XmlCarModelAntiRollBarCarEnd
+{
+    fn from(value: CarEnd) -> Self {
+        Self(value)
+    }
+}
+
 
 impl TorcsUnit for uom::si::f32::Length {
     fn from_unit(val: Self) -> f32 { val.get::<meter>() }
@@ -70,6 +197,11 @@ impl TorcsUnit for uom::si::f32::Time{
     fn from_unit(val: Self) -> f32 { val.get::<second>() }
     fn to_unit(val: f32) -> Self { Self::new::<second>(val) }
     const TORCS_NAME: &'static CStr = c"s";
+}
+impl TorcsUnit for uom::si::f32::Torque{
+    fn from_unit(val: Self) -> f32 { val.get::<newton_meter>() }
+    fn to_unit(val: f32) -> Self { Self::new::<newton_meter>(val) }
+    const TORCS_NAME: &'static CStr = c"N.m";
 }
 
 impl TorcsUnit for uom::si::f32::Pressure{
@@ -107,6 +239,24 @@ impl TorcsUnit for uom::si::f32::Ratio{
     fn from_unit(val: Self) -> f32 { val.get::<uom::si::ratio::percent>() }
     fn to_unit(val: f32) -> Self { Self::new::<uom::si::ratio::percent>(val) }
     const TORCS_NAME: &'static CStr = c"%";
+}
+
+impl TorcsUnit for uom::si::f32::Area{
+    fn from_unit(val: Self) -> f32 { val.get::<uom::si::area::square_meter>() }
+    fn to_unit(val: f32) -> Self { Self::new::<uom::si::area::square_meter>(val) }
+    const TORCS_NAME: &'static CStr = c"m2";
+}
+
+impl TorcsUnit for crate::algtools::SpringRate {
+    fn from_unit(val: Self) -> f32 { (val * Length::new::<uom::si::length::meter>(1.0f32)).get::<uom::si::force::newton>() }
+    fn to_unit(val: f32) -> Self { Force::new::<newton>(val) / Length::new::<meter>(1.0f32) }
+    const TORCS_NAME: &'static CStr = c"N/m";
+}
+
+impl TorcsUnit for crate::algtools::SpringRatePerTime {
+    fn from_unit(val: Self) -> f32 { (val * Length::new::<uom::si::length::meter>(1.0f32) * Time::new::<uom::si::time::second>(1.0f32)).get::<uom::si::force::newton>() }
+    fn to_unit(val: f32) -> Self { Force::new::<newton>(val) / Length::new::<meter>(1.0f32) / Time::new::<second>(1.0f32) }
+    const TORCS_NAME: &'static CStr = c"N/m/s";
 }
 
 impl<Root: ParmPath<Root = Root> + Default> Parm<Root>
@@ -423,6 +573,67 @@ xmlfile!(root(XmlCarModel,
             fuel_tank: number(uom::si::f32::Volume, c"fuel tank"),
             initial_fuel: number(uom::si::f32::Volume, c"initial fuel")
         }),
+        aerodynamics: section(XmlCarModelAerodynamics, "Aerodynamics", {
+			cx: number(c"Cx"),
+			front_area: number(uom::si::f32::Area, c"front area"),
+			front_clift: number(c"front Clift"),
+			rear_clift: number(c"rear Clift")
+		}),
+        clutch: section(XmlCarModelClutch, "Clutch", {
+            inertia: number(uom::si::f32::MomentOfInertia, c"inertia")
+        }),
+        gearbox: section(XmlCarModelGearbox, "Gearbox", {
+            shift_time: number(uom::si::f32::Time, c"shift time"),
+            gears: list(XmlCarModelGearboxGears, "gears", 1..,{
+                ratio: number(c"ratio"),
+                inertia: number(c"inertia"),
+                efficiency: number(c"efficiency")
+            })
+        }),
+        engine: section(XmlCarModelEngine, "Engine", {
+            revs_maxi: number(uom::si::f32::AngularVelocity, c"revs maxi"),
+            revs_limiter: number(uom::si::f32::AngularVelocity, c"revs limiter"),
+            tickover: number(uom::si::f32::AngularVelocity, c"tickover"),
+            fuel_cons_factor: number(c"fuel cons factor"),
+            turbo: string(c"turbo"),
+            turbo_rpm: number(uom::si::f32::AngularVelocity, c"turbo rpm"),
+            turbo_factor: number(c"turbo factor"),
+            turbo_lag: number(c"turbo lag")
+,           data_points: list(XmlCarModelEngineDataPoints, "data points", 1.., {
+                rpm: number(uom::si::f32::AngularVelocity, c"rpm"),
+                tq: number(uom::si::f32::Torque, c"Tq")
+            })
+        }),
+        drivetrain: section(XmlCarModelDrivetrain, "Drivetrain", {
+            _type: string(c"type"),
+            inertia: number(uom::si::f32::MomentOfInertia, c"inertia")
+        }),
+        steer: section(XmlCarModelSteer, "Steer", {
+            steer_lock: number(uom::si::f32::Angle, c"steer lock"),
+            max_steer_speed: number(uom::si::f32::AngularVelocity, c"max steer speed")
+        }),
+        brake_system: section(XmlCarModelBrakeSystem, "Brake System", {
+            front_rear_brake_repartition: number(c"front-rear brake repartition"),
+            max_pressure: number(uom::si::f32::Pressure, c"max pressure")
+        }),
+        axle: enum(XmlCarModelAxle, XmlCarModelAxelCarEnd, {
+                        xpos: number(c"xpos"),
+                        inertia: number(uom::si::f32::MomentOfInertia, c"inertia"),
+                        roll_center_height: number(uom::si::f32::Length, c"roll center height"),
+                        spring: number(crate::algtools::SpringRate, c"spring"),
+                        suspension_course: number(uom::si::f32::Length, c"suspension course"),
+                        slow_bump: number(crate::algtools::SpringRatePerTime, c"slow bump"),
+                        slow_rebound: number(crate::algtools::SpringRatePerTime, c"slow rebound")
+                }),
+        differential: enum(XmlCarModelDifferential, XmlCarModelDifferentialCarEnd, {
+                _type: string(c"type"),
+                inertia: number(uom::si::f32::MomentOfInertia, c"inertia"),
+                ratio: number(c"ratio"),
+                efficiency: number(c"efficiency"),
+                max_slip_bias: number(c"max slip bias"),
+                locking_input_torque: number(c"locking input torque"),
+                locking_brake_input_torque: number(c"locking brake input torque")
+        }),
         wheel: enum(XmlCarModelWheelPath, XmlCarModelCarCorner, {
             rim_diameter: number(uom::si::f32::Length, c"rim diameter"),
             tire_width: number(uom::si::f32::Length, c"tire width"),
@@ -434,7 +645,29 @@ xmlfile!(root(XmlCarModel,
             stiffness: number(uom::si::f32::Length, c"stiffness"),
             dynamic_friction: number(uom::si::f32::Ratio, c"dynamic friction"),
             mu: number(c"mu")
-        })
+        }),
+        wing: enum(XmlCarModelWing, XmlCarModelWingCarEnd, {
+			area: number(/* uom::si::f32:: m2, */c"area"),
+			angle: number(/* uom::si::f32:: deg, */c"angle"),
+			xpos: number(uom::si::f32::Length, c"xpos"),
+			zpos: number(uom::si::f32::Length, c"zpos")
+		}),
+        anti_roll_bar: enum(XmlCarModelAntiRollBar, XmlCarModelAntiRollBarCarEnd, {
+                spring: number(crate::algtools::SpringRate, c"spring")
+        }),
+        suspension: enum(XmlCarModelSuspension, XmlCarModelSuspensionCarCorner, {
+			spring: number(crate::algtools::SpringRate, c"spring"),
+			suspension_course: number(uom::si::f32::Length, c"suspension course"),
+			bellcrank: number(c"bellcrank"),
+			packers: number(uom::si::f32::Length, c"packers")
+		}),
+        brake: enum(XmlCarModelRearLeftBrake, XmlCarModelBrakeCarCorner, {
+			disk_diameter: number(uom::si::f32::Length, c"disk diameter"),
+			piston_area: number(uom::si::f32::Area, c"piston area"),
+			mu: number(c"mu"),
+			inertia: number(uom::si::f32::MomentOfInertia, c"inertia")
+		})
+
     }));
 
 impl<PathRoot> Parm<PathRoot>

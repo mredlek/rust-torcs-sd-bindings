@@ -1,12 +1,15 @@
 use std::sync::LazyLock;
 
-use torcs_sd_bindings::c_api::car::CarPrivate;
+use strum::IntoEnumIterator;
+use torcs_sd_bindings::c_api::car::{CarCorner, CarPrivate};
 use torcs_sd_bindings::c_api::parm::XmlCarModel;
 use torcs_sd_bindings::c_api::track::{
-    Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos as _, TrkLocPosCorner as _,
-    TrkLocPosStraight,
+    Surface as _, Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos as _,
+    TrkLocPosCorner as _, TrkLocPosStraight,
 };
 use torcs_sd_bindings::prelude::*;
+use uom::si::area::square_meter;
+use uom::si::f32::Area;
 use uom::ConstZero;
 
 use crate::brake::BrakingModel;
@@ -100,26 +103,49 @@ impl Speed {
             .mass()
             .get(Mass::new::<kilogram>(1000f32))
             .to_64();
-
-        /*const char* wheels[] = {SECT_FRNTRGTWHEEL, SECT_FRNTLFTWHEEL,
-            SECT_REARRGTWHEEL, SECT_REARLFTWHEEL};
-        tyreGrip = 100.0;
-        double heightSum = 0.0;
-        for (const char* wheel : wheels) {
-            tyreGrip = std::min(tyreGrip, double(GfParmGetNum(car->_carHandle, wheel, PRM_MU, nullptr, 1.0f)));
-            heightSum += GfParmGetNum(car->_carHandle, wheel, PRM_RIDEHEIGHT, nullptr, 0.2f);
+        self.tyre_grip = 100f64;
+        let mut height_sum = Length64::ZERO;
+        for corner in CarCorner::iter() {
+            self.tyre_grip = self
+                .tyre_grip
+                .min(car.car_handle().with_path().wheel(corner).mu().get(1.0f32) as f64);
+            height_sum += car
+                .car_handle()
+                .with_path()
+                .wheel(corner)
+                .ride_height()
+                .get(Length::new::<meter>(0.2f32))
+                .to_64();
         }
-        tyreGrip = std::max(0.0, tyreGrip);
-        minimumSurfaceGrip = std::max(0.0, double(track->seg->surface->kFriction));
-        tTrackSeg* segment = track->seg;
-        for (int i = 0; i < segmentCount && segment; ++i, segment = segment->next) {
-            minimumSurfaceGrip = std::min(minimumSurfaceGrip, std::max(0.0, double(segment->surface->kFriction)));
-        }
-
-        const double cx = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_CX, nullptr, 0.4f);
-        const double area = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_FRNTAREA, nullptr, 2.5f);
-        const double lift = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_FCL, nullptr, 0.0f) +
-            GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_RCL, nullptr, 0.0f);
+        self.tyre_grip = self.tyre_grip.max(0.0f64);
+        self.minimum_surface_grip = track.seg_iter().fold(
+            f64::ZERO.max(track.seg().surface().friction() as f64),
+            |cur, seg| cur.min(seg.surface().friction().max(f32::ZERO) as f64),
+        );
+        let cx = car.car_handle().with_path().aerodynamics().cx().get(0.4f32) as f64;
+        let area = car
+            .car_handle()
+            .with_path()
+            .aerodynamics()
+            .front_area()
+            .get(Area::new::<square_meter>(2.5f32))
+            .to_64();
+        let lift = car
+            .car_handle()
+            .with_path()
+            .aerodynamics()
+            .front_clift()
+            .get(0.0f32) as f64
+            + car
+                .car_handle()
+                .with_path()
+                .aerodynamics()
+                .rear_clift()
+                .get(f32::ZERO) as f64;
+        let heightfactor = 2.0f64 * (-3.0f64 * (1.5f64 * height_sum.get::<meter>()).powi(4)).exp();
+        let downforce = heightfactor * lift;
+        let drag = 0.645 * cx * area;
+        /*
         const double heightFactor = 2.0 * std::exp(-3.0 * std::pow(1.5 * heightSum, 4));
         downforce = heightFactor * lift;
         drag = 0.645 * cx * area;
