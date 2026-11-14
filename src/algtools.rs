@@ -1,8 +1,10 @@
 use std::f32::consts::{PI, TAU};
 use std::fmt::{Debug, Formatter};
+use std::marker::PhantomData;
 use std::ops::{Add, Range, Shl, ShlAssign};
 
 use uom::si::angle::degree;
+use uom::si::Quantity;
 
 use crate::{c_api::track::TrackSegTypeDiscriminant, prelude::*};
 
@@ -490,5 +492,44 @@ impl Debug for LengthGlobalIsometry2 {
             .field("offset", &self.offset)
             .field("view_angle", &self.view_angle.get::<degree>())
             .finish()
+    }
+}
+
+pub trait QuantityTo64Ext<D>
+where
+    D: uom::si::Dimension + ?Sized,
+{
+    fn to_64(self) -> Quantity<D, uom::si::SI<f64>, f64>;
+}
+pub trait QuantityFrom64Ext<D>
+where
+    D: uom::si::Dimension + ?Sized,
+{
+    fn from_64(self) -> Quantity<D, uom::si::SI<f32>, f32>;
+}
+
+impl<D> QuantityTo64Ext<D> for Quantity<D, uom::si::SI<f32>, f32>
+where
+    D: uom::si::Dimension + ?Sized,
+{
+    fn to_64(self) -> Quantity<D, uom::si::SI<f64>, f64> {
+        Quantity {
+            dimension: PhantomData,
+            units: PhantomData,
+            value: self.value as f64,
+        }
+    }
+}
+
+impl<D> QuantityFrom64Ext<D> for Quantity<D, uom::si::SI<f64>, f64>
+where
+    D: uom::si::Dimension + ?Sized,
+{
+    fn from_64(self) -> Quantity<D, uom::si::SI<f32>, f32> {
+        Quantity {
+            dimension: PhantomData,
+            units: PhantomData,
+            value: self.value as f32,
+        }
     }
 }

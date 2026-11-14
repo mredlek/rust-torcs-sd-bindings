@@ -31,9 +31,6 @@ struct Tutorial3Race {
 
 torcs_sd_bindings::robotmodule!(tutorial3: crate::Tutorial3);
 
-static REVERSE_INTO_BARRIER: bool = false;
-static BARRIER_ON_LEFT: bool = true;
-
 impl Robot for Tutorial3 {
     type ModuleData<'module, RT: RobotTypesModule<'module> + 'static> = ();
     type SharedTrackData<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + 'static> =

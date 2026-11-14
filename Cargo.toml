@@ -23,7 +23,7 @@ serde = { version = "1.0.152", features = ["serde_derive"] }
 smallvec = { version = "1.16.3", features = ["const_generics"] }
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "1.0.38"
-uom = "0.38.0"
+uom = { version = "0.38.0", features = ["autoconvert"] }
 
 [build-dependencies]
 bindgen = "*"

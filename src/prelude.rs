@@ -1,6 +1,6 @@
 pub use crate::algtools::{
     AccelerationVector3, Length64Point2, Length64Point3, LengthPoint2, LengthPoint3,
-    VelocityVector3,
+    QuantityFrom64Ext, QuantityTo64Ext, VelocityVector3,
 };
 pub use nalgebra::Point2 as NAlgPoint2;
 pub use nalgebra::Point3 as NAlgPoint3;

@@ -2,6 +2,7 @@ use std::borrow::Borrow as _;
 use std::{ffi::CStr, marker::PhantomData};
 
 use crate::c_api::list::TqList;
+use crate::c_api::parm::{Parm, XmlCarModel};
 use crate::c_api::tgf::{DynPt, PosLocalGlobal, Posd, Pt3D};
 use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track};
 use crate::c_api::{CallScopable, CallScope};
@@ -271,7 +272,7 @@ pub trait CarPrivate<'track> {
     type CarPenalty: CarPenalty;
 
     fn params_handle(&self);
-    fn car_handle(&self);
+    fn car_handle(&self) -> Parm<XmlCarModel>;
     fn driver_index(&self) -> usize;
     fn mod_name(&self) -> &CStr;
     fn wheel(&self, corner: CarCorner);
@@ -515,8 +516,8 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
         self.ccar_priv_().borrow().paramsHandle;
     }
 
-    fn car_handle(&self) {
-        self.ccar_priv_().carHandle;
+    fn car_handle(&self) -> Parm<XmlCarModel> {
+        unsafe { Parm::from_ptr(self.ccar_priv_().carHandle) }
     }
 
     fn driver_index(&self) -> usize {

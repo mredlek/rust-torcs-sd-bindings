@@ -209,8 +209,8 @@ pub trait Track<'track> {
 
     fn nseg(&self) -> i32;
     fn version(&self) -> i32;
-    fn length(&self) -> f32;
-    fn width(&self) -> f32;
+    fn length(&self) -> Length;
+    fn width(&self) -> Length;
     //fn pits(&self) -> f32;
     fn seg(&self) -> Self::SegmentUnknown;
     //fn surfaces(&self) -> List<impl Surface<'track>>
@@ -499,12 +499,12 @@ impl<'track> Track<'track> for CTrack<'track> {
         unsafe { *self.0 }.version
     }
 
-    fn length(&self) -> f32 {
-        unsafe { *self.0 }.length
+    fn length(&self) -> Length {
+        Length::new::<meter>(unsafe { *self.0 }.length)
     }
 
-    fn width(&self) -> f32 {
-        unsafe { *self.0 }.width
+    fn width(&self) -> Length {
+        Length::new::<meter>(unsafe { *self.0 }.width)
     }
 
     /*fn pits(&self) -> impl PitInfo<'track> {
