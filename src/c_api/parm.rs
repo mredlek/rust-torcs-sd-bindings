@@ -387,6 +387,14 @@ impl<'parm, 'path, R: ParmPath<Root = R> + Default, P: ParmPath<Root = R>> ParmP
     }
 }
 
+impl<'parm, 'path, R: ParmPath<Root = R> + Default, P: ParmPath<Root = R>, E: XmlEnumString + XmlEnumFromString> ParmPathStringEnum<'parm, 'path, R, P, E>
+{
+    pub fn get<'get>(&'get self, def: E) -> E
+    {
+        self.path.get(self.parm, def)
+    }
+}
+
 macro_rules! xmlfile {
     (root($structname:ident, $inner:tt)) => {
         #[derive(Clone, Debug, Default)]

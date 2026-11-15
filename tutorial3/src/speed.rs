@@ -1,8 +1,10 @@
 use std::sync::LazyLock;
 
 use strum::IntoEnumIterator;
-use torcs_sd_bindings::c_api::car::{CarCorner, CarEnd, CarPrivate};
-use torcs_sd_bindings::c_api::parm::XmlCarModel;
+use torcs_sd_bindings::c_api::car::{
+    Car as _, CarCorner, CarEnd, CarInit as _, CarPrivate, CarWheelSpec,
+};
+use torcs_sd_bindings::c_api::parm::{XmlCarModel, XmlCarModelTrans};
 use torcs_sd_bindings::c_api::track::{
     Surface as _, Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos as _,
     TrkLocPosCorner as _, TrkLocPosStraight,
@@ -30,10 +32,21 @@ static BRAKING_MODEL: BrakingModel = BrakingModel::AeroAnalytical;
 static ENABLE_ABS: bool = true;
 static ENABLE_TRACTION_CONTROL: bool = true;
 
+#[derive(Copy, Clone, PartialEq)]
 enum DrivenWheels {
     Front,
     Rear,
     All,
+}
+
+impl From<XmlCarModelTrans> for DrivenWheels {
+    fn from(value: XmlCarModelTrans) -> Self {
+        match value {
+            XmlCarModelTrans::Front => DrivenWheels::Front,
+            XmlCarModelTrans::Rear => DrivenWheels::Rear,
+            XmlCarModelTrans::All => DrivenWheels::All,
+        }
+    }
 }
 
 struct Speed {
@@ -166,21 +179,29 @@ impl Speed {
             drag += contribution;
         }
         drag = drag.max(0.0f64);
-        let layout = car.car_handle().with_path().drivetrain()._type();
-        /*
-        drag = std::max(0.0, drag);
-        const char* layout = GfParmGetStr(car->_carHandle, SECT_DRIVETRAIN, PRM_TYPE, VAL_TRANS_RWD);
-        drivenWheels = std::strcmp(layout, VAL_TRANS_FWD) == 0 ? DrivenWheels::Front :
-            (std::strcmp(layout, VAL_TRANS_4WD) == 0 ? DrivenWheels::All : DrivenWheels::Rear);
-        // Bound the search by the car's gearing, not a teaching speed limit.
-        speedBound = 0.0;
-        const double radius = car->_wheelRadius(drivenWheels == DrivenWheels::Front ? FRNT_RGT : REAR_RGT);
-        for (int gear = 1; gear < car->_gearNb; ++gear) {
-            const int index = gear + car->_gearOffset;
-            if (index >= 0 && index < MAX_GEARS && car->_gearRatio[index] > 0.0) {
-                speedBound = std::max(speedBound, double(car->_enginerpmRedLine) * radius / car->_gearRatio[index]);
-            }
-        }*/
+        self.driven_wheels = car
+            .car_handle()
+            .with_path()
+            .drivetrain()
+            ._type()
+            .get(XmlCarModelTrans::Rear)
+            .into();
+        self.speed_bound = Velocity64::ZERO;
+        let radius = car
+            .car()
+            .init()
+            .wheel(if self.driven_wheels == DrivenWheels::Front {
+                CarCorner::FrontRight
+            } else {
+                CarCorner::RearRight
+            })
+            .wheel_radius();
+        self.speed_bound = car
+            .gear_ratio()
+            .iter()
+            .filter(|rat| *rat > &f32::ZERO)
+            .map(|rat| car.engine_rpm_redline() * radius / *rat)
+            .fold(Velocity64::ZERO, |cur, next| cur.max(next.to_64()));
     }
 }
 

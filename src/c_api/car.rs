@@ -4,8 +4,9 @@ use std::{ffi::CStr, marker::PhantomData};
 use crate::c_api::list::TqList;
 use crate::c_api::parm::{Parm, XmlCarModel};
 use crate::c_api::tgf::{DynPt, PosLocalGlobal, Posd, Pt3D};
-use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track};
+use crate::c_api::track::{tracktype, CTrack, CTrackSeg, CTrkLocPos, HasTrack, Track, TrackSeg};
 use crate::c_api::{CallScopable, CallScope};
+use crate::ffi::tWheelSpec;
 use crate::prelude::*;
 use bitflags::bitflags;
 use derive_more::TryFrom;
@@ -263,6 +264,8 @@ pub trait CarInit<'track> {
     fn steer_lock(&self) -> Angle;
     /**< Steer lock angle */
     fn stat_gc(&self) -> LengthPoint3; /* Static pos of GC (should be the origin of car axis) */
+    fn wheels(&self) -> [impl CarWheelSpec; 4];
+    fn wheel(&self, corner: CarCorner) -> impl CarWheelSpec;
     //tWheelSpec	wheel[4];		/* Wheels specifications */
     //tVisualAttributes visualAttr; 	/* Visual attributes */
 }
@@ -271,11 +274,15 @@ pub trait CarPrivate<'track> {
     type Car: Car<'track>;
     type CarPenalty: CarPenalty;
 
+    fn car(&self) -> Self::Car;
     fn params_handle(&self);
     fn car_handle(&self) -> Parm<XmlCarModel>;
     fn driver_index(&self) -> usize;
     fn mod_name(&self) -> &CStr;
-    fn wheel(&self, corner: CarCorner);
+    fn wheel(
+        &self,
+        corner: CarCorner,
+    ) -> impl CarWheelState<'track, tracktype!(Self::Car ;; SegmentUnknown)>; // <<Car as Car<'track>>::Track as Track<'track>>::SegmentUnknown>;
     fn corner(&self, corner: CarCorner) -> impl Posd;
     fn gear(&self) -> i32;
     fn fuel(&self) -> Volume;
@@ -329,6 +336,31 @@ pub trait CarRaceInfo<'track> {
     fn event(&self) -> i32;
     fn penalties(&self) -> impl Iterator<Item = impl CarPenalty>;
     fn penalty_time(&self) -> Time;
+}
+
+pub trait CarWheelSpec {
+    fn rim_radius(&self) -> Length;
+    fn tire_height(&self) -> Length;
+    fn tire_width(&self) -> Length;
+    fn brake_disk_radius(&self) -> Length;
+    fn wheel_radius(&self) -> Length;
+    fn ideal_temperature(&self) -> Temperature;
+}
+
+pub trait CarWheelState<'track, Segment: TrackSeg<'track>> {
+    fn rel_pos(&self) -> impl Posd;
+    fn spin_vel(&self) -> AngularVelocity;
+    fn brake_temp(&self) -> Ratio;
+    fn state(&self) -> (); //TODO
+    fn seg(&self) -> Segment;
+    fn roll_res(&self) -> f32;
+    fn slip_side(&self) -> f32;
+    fn slip_accel(&self) -> f32;
+    fn fxyz(&self) -> LengthPoint3;
+    fn current_pressure(&self) -> Pressure;
+    fn current_temperature(&self) -> Temperature;
+    fn current_wear(&self) -> f32;
+    fn current_graining(&self) -> f32;
 }
 
 impl<'track> CarWithPrivate<'track> for CCar<'track> {
@@ -512,6 +544,10 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
     type Car = CCar<'track>;
     type CarPenalty = CCarPenalty;
 
+    fn car(&self) -> Self::Car {
+        unsafe { CCar::from_ptr(self.0) }
+    }
+
     fn params_handle(&self) -> () {
         self.ccar_priv_().borrow().paramsHandle;
     }
@@ -531,8 +567,11 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
         .expect("Null terminated string")
     }
 
-    fn wheel(&self, corner: CarCorner) {
-        self.ccar_priv_().wheel[corner as i32 as usize];
+    fn wheel(
+        &self,
+        corner: CarCorner,
+    ) -> impl CarWheelState<'track, tracktype!(Self::Car ;; SegmentUnknown)> {
+        self.ccar_priv_().wheel[corner as i32 as usize]
     }
 
     fn corner(&self, corner: CarCorner) -> impl Posd {
@@ -808,6 +847,14 @@ impl<'track> CarInit<'track> for CCar<'track> {
     fn stat_gc(&self) -> LengthPoint3 {
         unsafe { *self.0 }.info.statGC.point()
     }
+
+    fn wheels(&self) -> [impl CarWheelSpec; 4] {
+        unsafe { *self.0 }.info.wheel
+    }
+
+    fn wheel(&self, corner: CarCorner) -> impl CarWheelSpec {
+        unsafe { *self.0 }.info.wheel[corner as i32 as usize]
+    }
 }
 
 pub struct CCarPenalty(*mut crate::ffi::CarPenalty);
@@ -817,5 +864,74 @@ impl CarPenalty for CCarPenalty {
     }
     fn penalty(&self) -> i32 {
         unsafe { *self.0 }.penalty
+    }
+}
+
+impl CarWheelSpec for crate::ffi::tWheelSpec {
+    fn rim_radius(&self) -> Length {
+        Length::new::<meter>(self.rimRadius)
+    }
+
+    fn tire_height(&self) -> Length {
+        Length::new::<meter>(self.tireHeight)
+    }
+
+    fn tire_width(&self) -> Length {
+        Length::new::<meter>(self.tireWidth)
+    }
+
+    fn brake_disk_radius(&self) -> Length {
+        Length::new::<meter>(self.brakeDiskRadius)
+    }
+
+    fn wheel_radius(&self) -> Length {
+        Length::new::<meter>(self.wheelRadius)
+    }
+
+    fn ideal_temperature(&self) -> Temperature {
+        Temperature::new::<kelvin>(self.idealTemperature)
+    }
+}
+
+impl<'track> CarWheelState<'track, CTrackSeg<'track>> for crate::ffi::tWheelState {
+    fn rel_pos(&self) -> impl Posd {
+        self.relPos
+    }
+    #[doc = "< spin velocity rad/s"]
+    fn spin_vel(&self) -> AngularVelocity {
+        AngularVelocity::new::<radian_per_second>(self.spinVel)
+    }
+    fn brake_temp(&self) -> Ratio {
+        Ratio::new::<ratio>(self.brakeTemp)
+    }
+    fn state(&self) -> () {
+        self.state;
+    } //TODO
+    fn seg(&self) -> CTrackSeg<'track> {
+        unsafe { CTrackSeg::from_ptr(self.seg) }
+    }
+    fn roll_res(&self) -> f32 {
+        self.rollRes
+    }
+    fn slip_side(&self) -> f32 {
+        self.slipSide
+    }
+    fn slip_accel(&self) -> f32 {
+        self.slipAccel
+    }
+    fn fxyz(&self) -> LengthPoint3 {
+        LengthPoint3::from_meter(self.Fx, self.Fy, self.Fz)
+    }
+    fn current_pressure(&self) -> Pressure {
+        Pressure::new::<pascal>(self.currentPressure)
+    }
+    fn current_temperature(&self) -> Temperature {
+        Temperature::new::<kelvin>(self.currentTemperature)
+    }
+    fn current_wear(&self) -> f32 {
+        self.currentWear
+    }
+    fn current_graining(&self) -> f32 {
+        self.currentGraining
     }
 }
