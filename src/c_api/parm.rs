@@ -1,3 +1,4 @@
+use strum::EnumIter;
 use uom::si::{angular_velocity::radian_per_second, pressure::pascal};
 
 use crate::{c_api::car::{CarCorner, CarEnd}, prelude::*};
@@ -32,10 +33,50 @@ pub trait SectionName
     fn section_name(&self) -> &'static str;
 }
 
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelCarCorner(CarCorner);
+pub trait XmlEnumString
+{
+    fn enum_string(&self) -> &'static CStr;
+}
 
-impl SectionName for XmlCarModelCarCorner
+pub trait XmlEnumFromString : Sized
+{
+    fn from_string(cstr: &CStr) -> Option<Self>;
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct XmlCarModelCarCorner<const T: u8>(CarCorner);
+impl<const T: u8> From<CarCorner> for XmlCarModelCarCorner<T>
+{
+    fn from(value: CarCorner) -> Self {
+        Self(value)
+    }
+}
+impl XmlCarModelCarCornerConst 
+{
+    pub const WHEEL: u8 = 0;
+    pub const SUSPENSION: u8 = 1;
+    pub const BRAKE: u8 = 2;
+}
+
+#[derive(Copy, Clone, Debug)]
+struct XmlCarModelCarEnd<const T: u8>(CarEnd);
+impl<const T: u8> From<CarEnd> for XmlCarModelCarEnd<T>
+{
+    fn from(value: CarEnd) -> Self {
+        Self(value)
+    }
+}
+impl XmlCarModelCarEndConst 
+{
+    pub const WING: u8 = 0;
+    pub const AXLE: u8 = 1;
+    pub const DIFFERENTIAL: u8 = 2;
+    pub const ANTIROLLBAR: u8 = 3;
+}
+
+pub struct XmlCarModelCarCornerConst;
+pub struct XmlCarModelCarEndConst;
+impl SectionName for XmlCarModelCarCorner<{XmlCarModelCarCornerConst::WHEEL}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -48,16 +89,7 @@ impl SectionName for XmlCarModelCarCorner
     }
 }
 
-impl From<CarCorner> for XmlCarModelCarCorner
-{
-    fn from(value: CarCorner) -> Self {
-        Self(value)
-    }
-}
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelSuspensionCarCorner(CarCorner);
-
-impl SectionName for XmlCarModelSuspensionCarCorner
+impl SectionName for XmlCarModelCarCorner<{XmlCarModelCarCornerConst::SUSPENSION}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -70,16 +102,7 @@ impl SectionName for XmlCarModelSuspensionCarCorner
     }
 }
 
-impl From<CarCorner> for XmlCarModelSuspensionCarCorner
-{
-    fn from(value: CarCorner) -> Self {
-        Self(value)
-    }
-}
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelBrakeCarCorner(CarCorner);
-
-impl SectionName for XmlCarModelBrakeCarCorner
+impl SectionName for XmlCarModelCarCorner<{XmlCarModelCarCornerConst::BRAKE}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -92,16 +115,8 @@ impl SectionName for XmlCarModelBrakeCarCorner
     }
 }
 
-impl From<CarCorner> for XmlCarModelBrakeCarCorner
-{
-    fn from(value: CarCorner) -> Self {
-        Self(value)
-    }
-}
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelWingCarEnd(CarEnd);
 
-impl SectionName for XmlCarModelWingCarEnd
+impl SectionName for XmlCarModelCarEnd<{XmlCarModelCarEndConst::WING}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -112,17 +127,7 @@ impl SectionName for XmlCarModelWingCarEnd
     }
 }
 
-impl From<CarEnd> for XmlCarModelWingCarEnd
-{
-    fn from(value: CarEnd) -> Self {
-        Self(value)
-    }
-}
-
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelAxelCarEnd(CarEnd);
-
-impl SectionName for XmlCarModelAxelCarEnd
+impl SectionName for XmlCarModelCarEnd<{XmlCarModelCarEndConst::AXLE}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -133,16 +138,7 @@ impl SectionName for XmlCarModelAxelCarEnd
     }
 }
 
-impl From<CarEnd> for XmlCarModelAxelCarEnd
-{
-    fn from(value: CarEnd) -> Self {
-        Self(value)
-    }
-}
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelDifferentialCarEnd(CarEnd);
-
-impl SectionName for XmlCarModelDifferentialCarEnd
+impl SectionName for XmlCarModelCarEnd<{XmlCarModelCarEndConst::DIFFERENTIAL}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -153,17 +149,7 @@ impl SectionName for XmlCarModelDifferentialCarEnd
     }
 }
 
-impl From<CarEnd> for XmlCarModelDifferentialCarEnd
-{
-    fn from(value: CarEnd) -> Self {
-        Self(value)
-    }
-}
-
-#[derive(Copy, Clone, Debug)]
-struct XmlCarModelAntiRollBarCarEnd(CarEnd);
-
-impl SectionName for XmlCarModelAntiRollBarCarEnd
+impl SectionName for XmlCarModelCarEnd<{XmlCarModelCarEndConst::ANTIROLLBAR}>
 {
     fn section_name(&self) -> &'static str
     {
@@ -174,13 +160,12 @@ impl SectionName for XmlCarModelAntiRollBarCarEnd
     }
 }
 
-impl From<CarEnd> for XmlCarModelAntiRollBarCarEnd
+impl<T: strum::IntoEnumIterator + XmlEnumString> XmlEnumFromString for T
 {
-    fn from(value: CarEnd) -> Self {
-        Self(value)
+    fn from_string(cstr: &CStr) -> Option<Self> {
+        <T as strum::IntoEnumIterator>::iter().find(|it| it.enum_string() == cstr)
     }
 }
-
 
 impl TorcsUnit for uom::si::f32::Length {
     fn from_unit(val: Self) -> f32 { val.get::<meter>() }
@@ -267,12 +252,76 @@ impl<Root: ParmPath<Root = Root> + Default> Parm<Root>
     }
 }
 
+#[derive(Copy,Clone,PartialEq,Debug,EnumIter)]
+pub enum XmlCarModelTrans
+{
+    Front,
+    Rear,
+    All
+}
+
+#[derive(Copy,Clone,PartialEq,Debug, EnumIter)]
+pub enum XmlCarModelDifferentialType
+{
+    Free,
+    Spool,
+    None,
+    LimitedSlip,
+    ViscousCoupler
+}
+
+#[derive(Copy,Clone,PartialEq,Debug, EnumIter)]
+pub enum XmlCarModelLight
+{
+    Rear,
+    Brake,
+    Brake2,
+    Head1,
+    Head2,
+    Reverse
+}
+
+impl XmlEnumString for XmlCarModelTrans {
+    fn enum_string(&self) -> &'static CStr {
+        match self {
+            XmlCarModelTrans::Front => CStr::from_bytes_until_nul(crate::ffi::VAL_TRANS_FWD).expect("Valid cstring"),
+            XmlCarModelTrans::Rear => CStr::from_bytes_until_nul(crate::ffi::VAL_TRANS_RWD).expect("Valid cstring"),
+            XmlCarModelTrans::All => CStr::from_bytes_until_nul(crate::ffi::VAL_TRANS_4WD).expect("Valid cstring"),
+        }
+    }
+}
+impl XmlEnumString for XmlCarModelDifferentialType {
+    fn enum_string(&self) -> &'static CStr {
+        match self {
+            XmlCarModelDifferentialType::Free => CStr::from_bytes_until_nul(crate::ffi::VAL_DIFF_FREE).expect("Valid cstring"),
+            XmlCarModelDifferentialType::Spool => CStr::from_bytes_until_nul(crate::ffi::VAL_DIFF_SPOOL).expect("Valid cstring"),
+            XmlCarModelDifferentialType::None => CStr::from_bytes_until_nul(crate::ffi::VAL_DIFF_NONE).expect("Valid cstring"),
+            XmlCarModelDifferentialType::LimitedSlip => CStr::from_bytes_until_nul(crate::ffi::VAL_DIFF_LIMITED_SLIP).expect("Valid cstring"),
+            XmlCarModelDifferentialType::ViscousCoupler => CStr::from_bytes_until_nul(crate::ffi::VAL_DIFF_VISCOUS_COUPLER).expect("Valid cstring"),
+        }
+    }
+}
+impl XmlEnumString for XmlCarModelLight {
+    fn enum_string(&self) -> &'static CStr {
+        match self {
+            XmlCarModelLight::Rear => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_REAR).expect("Valid cstring"),
+            XmlCarModelLight::Brake => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_BRAKE).expect("Valid cstring"),
+            XmlCarModelLight::Brake2 => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_BRAKE2).expect("Valid cstring"),
+            XmlCarModelLight::Head1 => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_HEAD1).expect("Valid cstring"),
+            XmlCarModelLight::Head2 => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_HEAD2).expect("Valid cstring"),
+            XmlCarModelLight::Reverse => CStr::from_bytes_until_nul(crate::ffi::VAL_LIGHT_REVERSE).expect("Valid cstring"),
+        }
+    }
+}
+
 pub struct PathNumber<'this, R: ParmPath + Default, P: ParmPath<Root = R>> { path: &'this P, key: &'static CStr, root: PhantomData<R> }
 pub struct PathUnit<'this, R: ParmPath + Default, P: ParmPath<Root = R>, U: TorcsUnit> { path: &'this P, key: &'static CStr, unit: PhantomData<U>, root: PhantomData<R> }
 pub struct PathString<'this, R: ParmPath + Default, P: ParmPath<Root = R>> { path: &'this P, key: &'static CStr, root: PhantomData<R> }
+pub struct PathStringEnum<'this, R: ParmPath + Default, P: ParmPath<Root = R>, E: XmlEnumString+ XmlEnumFromString> { path: &'this P, key: &'static CStr, root: PhantomData<R>, rustenum: PhantomData<E> }
 pub struct ParmPathNumber<'parm, 'path, R: ParmPath + Default, P: ParmPath<Root = R>> { parm: &'parm Parm<R>, path: PathNumber<'path, R, P> }
 pub struct ParmPathUnit<'parm, 'path, R: ParmPath + Default, P: ParmPath<Root = R>, U: TorcsUnit> { parm: &'parm Parm<R>, path: PathUnit<'path, R, P, U> }
 pub struct ParmPathString<'parm, 'path, R: ParmPath + Default, P: ParmPath<Root = R>> { parm: &'parm Parm<R>, path: PathString<'path, R, P> }
+pub struct ParmPathStringEnum<'parm, 'path, R: ParmPath + Default, P: ParmPath<Root = R>, E: XmlEnumString + XmlEnumFromString> { parm: &'parm Parm<R>, path: PathStringEnum<'path, R, P, E> }
 
 impl<'this, R: ParmPath + Default, P: ParmPath<Root = R>> PathNumber<'this, R, P> 
 {
@@ -302,6 +351,17 @@ impl<'this, R: ParmPath<Root = R> + Default, P: ParmPath<Root = R>> PathString<'
         self.path.build_cstr(&mut path);
         let path = CString::new(path).expect("Path does'n contain 0 characters");
         parm.get_str_raw(path.as_c_str(), self.key, def)
+    }
+}
+
+impl<'this, R: ParmPath<Root = R> + Default, P: ParmPath<Root = R>, E: XmlEnumString + XmlEnumFromString> PathStringEnum<'this, R, P, E> 
+{
+    pub fn get<'a>(&self, parm: &'a Parm<R>, def: E) -> E
+    {
+        let mut path = String::new();
+        self.path.build_cstr(&mut path);
+        let path = CString::new(path).expect("Path does'n contain 0 characters");
+        <E as XmlEnumFromString>::from_string( parm.get_cstr_raw(path.as_c_str(), self.key, <E as XmlEnumString>::enum_string(&def))).unwrap_or(def)
     }
 }
 
@@ -359,11 +419,11 @@ macro_rules! xmlfile {
             }
         }
     };
-    (def root: $root:ident, parent: $parent:ident, enum($name:ident, $enumty:ty, { $( $innerfnname:ident: $inner_kind:ident $inner:tt),* } )) => {
+    (def root: $root:ident, parent: $parent:ident, section_enum($name:ident, $section_enumty:ty, { $( $innerfnname:ident: $inner_kind:ident $inner:tt),* } )) => {
         #[derive(Clone, Debug)]
         pub struct $name {
             parent: $parent,
-            path: $enumty
+            path: $section_enumty
         }
         impl ParmPath for $name
         {
@@ -417,7 +477,7 @@ macro_rules! xmlfile {
             xmlfile!(defitem, root: $root, parent: $structname, fnname: $inner_name, $inner_kind $inner);
         )*
     };
-    (imp root: $root:ident, enum($structname:ident, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
+    (imp root: $root:ident, section_enum($structname:ident, { $($inner_name:ident: $inner_kind:ident $inner:tt ),* })) => {
         impl $structname 
         {
             $(
@@ -490,6 +550,21 @@ macro_rules! xmlfile {
         }
 
     };
+    (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, string_enum($xmlname:literal, $rustenum:ty)) => {};
+    (implitem, root: $root:ident, fnname: $fnname:ident, string_enum($xmlname:literal, $rustenum:ty)) => {
+        pub fn $fnname<'a>(&'a self) -> PathStringEnum<'a, $root, Self, $rustenum>
+        {
+            PathStringEnum { path: self, key: $xmlname, root: PhantomData, rustenum: PhantomData }
+        }
+
+    };
+    (impl_parm_item, root: $root:ident, fnname: $fnname:ident, structname: $structname:ident, string_enum($xmlname:literal, $rustenum:ty)) => {
+        pub fn $fnname<'a>(&'a self) -> ParmPathStringEnum<'parm, 'a, $root, $structname, $rustenum>
+        {
+            ParmPathStringEnum { parm: self.parm, path: self.path.$fnname() }
+        }
+
+    };
     (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, section($innerty:ident, $xmlname:literal, $inner:tt)) => {
         xmlfile!(def root: $root, parent: $parent, section($innerty, $xmlname, $inner));
         xmlfile!(imp root: $root, section($innerty, $inner));
@@ -506,18 +581,18 @@ macro_rules! xmlfile {
             ParmWithPath { parm: self.parm, path: self.path.$fnname() }
         }
     };
-    (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, enum($innerty:ident, $enum:ty, $inner:tt)) => {
-        xmlfile!(def root: $root, parent: $parent, enum($innerty, $enum, $inner));
-        xmlfile!(imp root: $root, enum($innerty, $inner));
+    (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, section_enum($innerty:ident, $section_enum:ty, $inner:tt)) => {
+        xmlfile!(def root: $root, parent: $parent, section_enum($innerty, $section_enum, $inner));
+        xmlfile!(imp root: $root, section_enum($innerty, $inner));
     };
-    (implitem, root: $root:ident, fnname: $fnname:ident, enum($innerty:ident, $enum:ty, $inner:tt)) => {
-        pub fn $fnname(self, path: impl Into<$enum>) -> $innerty
+    (implitem, root: $root:ident, fnname: $fnname:ident, section_enum($innerty:ident, $section_enum:ty, $inner:tt)) => {
+        pub fn $fnname(self, path: impl Into<$section_enum>) -> $innerty
         {
             $innerty { parent: self, path: path.into() }
         }
     };
-    (impl_parm_item, root: $root:ident, fnname: $fnname:ident, structname: $structname:ident, enum($innerty:ident, $enum:ty, $inner:tt)) => {
-        pub fn $fnname(self, val: impl Into<$enum>) -> ParmWithPath<'parm, $root, $innerty>
+    (impl_parm_item, root: $root:ident, fnname: $fnname:ident, structname: $structname:ident, section_enum($innerty:ident, $section_enum:ty, $inner:tt)) => {
+        pub fn $fnname(self, val: impl Into<$section_enum>) -> ParmWithPath<'parm, $root, $innerty>
         {
             ParmWithPath { parm: self.parm, path: self.path.$fnname(val) }
         }
@@ -605,7 +680,7 @@ xmlfile!(root(XmlCarModel,
             })
         }),
         drivetrain: section(XmlCarModelDrivetrain, "Drivetrain", {
-            _type: string(c"type"),
+            _type: string_enum(c"type", XmlCarModelTrans),
             inertia: number(uom::si::f32::MomentOfInertia, c"inertia")
         }),
         steer: section(XmlCarModelSteer, "Steer", {
@@ -616,7 +691,7 @@ xmlfile!(root(XmlCarModel,
             front_rear_brake_repartition: number(c"front-rear brake repartition"),
             max_pressure: number(uom::si::f32::Pressure, c"max pressure")
         }),
-        axle: enum(XmlCarModelAxle, XmlCarModelAxelCarEnd, {
+        axle: section_enum(XmlCarModelAxle, XmlCarModelCarEnd<{XmlCarModelCarEndConst::AXLE}>, {
                         xpos: number(c"xpos"),
                         inertia: number(uom::si::f32::MomentOfInertia, c"inertia"),
                         roll_center_height: number(uom::si::f32::Length, c"roll center height"),
@@ -625,7 +700,7 @@ xmlfile!(root(XmlCarModel,
                         slow_bump: number(crate::algtools::SpringRatePerTime, c"slow bump"),
                         slow_rebound: number(crate::algtools::SpringRatePerTime, c"slow rebound")
                 }),
-        differential: enum(XmlCarModelDifferential, XmlCarModelDifferentialCarEnd, {
+        differential: section_enum(XmlCarModelDifferential, XmlCarModelCarEnd<{XmlCarModelCarEndConst::DIFFERENTIAL}>, {
                 _type: string(c"type"),
                 inertia: number(uom::si::f32::MomentOfInertia, c"inertia"),
                 ratio: number(c"ratio"),
@@ -634,7 +709,7 @@ xmlfile!(root(XmlCarModel,
                 locking_input_torque: number(c"locking input torque"),
                 locking_brake_input_torque: number(c"locking brake input torque")
         }),
-        wheel: enum(XmlCarModelWheelPath, XmlCarModelCarCorner, {
+        wheel: section_enum(XmlCarModelWheelPath, XmlCarModelCarCorner<{XmlCarModelCarCornerConst::WHEEL}>, {
             rim_diameter: number(uom::si::f32::Length, c"rim diameter"),
             tire_width: number(uom::si::f32::Length, c"tire width"),
             tire_height_width_ratio: number(c"tire height-width ratio"),
@@ -646,22 +721,22 @@ xmlfile!(root(XmlCarModel,
             dynamic_friction: number(uom::si::f32::Ratio, c"dynamic friction"),
             mu: number(c"mu")
         }),
-        wing: enum(XmlCarModelWing, XmlCarModelWingCarEnd, {
-			area: number(/* uom::si::f32:: m2, */c"area"),
-			angle: number(/* uom::si::f32:: deg, */c"angle"),
+        wing: section_enum(XmlCarModelWing, XmlCarModelCarEnd<{XmlCarModelCarEndConst::WING}>, {
+			area: number(uom::si::f32::Area, c"area"),
+			angle: number(uom::si::f32::Angle, c"angle"),
 			xpos: number(uom::si::f32::Length, c"xpos"),
 			zpos: number(uom::si::f32::Length, c"zpos")
 		}),
-        anti_roll_bar: enum(XmlCarModelAntiRollBar, XmlCarModelAntiRollBarCarEnd, {
+        anti_roll_bar: section_enum(XmlCarModelAntiRollBar, XmlCarModelCarEnd<{XmlCarModelCarEndConst::ANTIROLLBAR}>, {
                 spring: number(crate::algtools::SpringRate, c"spring")
         }),
-        suspension: enum(XmlCarModelSuspension, XmlCarModelSuspensionCarCorner, {
+        suspension: section_enum(XmlCarModelSuspension, XmlCarModelCarCorner<{XmlCarModelCarCornerConst::SUSPENSION}>, {
 			spring: number(crate::algtools::SpringRate, c"spring"),
 			suspension_course: number(uom::si::f32::Length, c"suspension course"),
 			bellcrank: number(c"bellcrank"),
 			packers: number(uom::si::f32::Length, c"packers")
 		}),
-        brake: enum(XmlCarModelRearLeftBrake, XmlCarModelBrakeCarCorner, {
+        brake: section_enum(XmlCarModelRearLeftBrake, XmlCarModelCarCorner<{XmlCarModelCarCornerConst::BRAKE}>, {
 			disk_diameter: number(uom::si::f32::Length, c"disk diameter"),
 			piston_area: number(uom::si::f32::Area, c"piston area"),
 			mu: number(c"mu"),
@@ -698,12 +773,12 @@ impl<PathRoot> Parm<PathRoot>
     pub fn filename(&self) -> &CStr {
         unsafe { CStr::from_ptr(crate::ffi::GfParmGetFileName(self.0)) }
     }
-    fn get_str_raw<'this>(
+    fn get_cstr_raw<'this>(
         &'this self,
         path: &CStr,
         key: &CStr,
         def: &'this CStr,
-    ) -> Cow<'this, str> {
+    ) -> &'this CStr {
         unsafe {
             CStr::from_ptr(crate::ffi::GfParmGetStr(
                 self.0,
@@ -711,8 +786,15 @@ impl<PathRoot> Parm<PathRoot>
                 key.as_ptr(),
                 def.as_ptr(),
             ))
-            .to_string_lossy()
         }
+    }
+    fn get_str_raw<'this>(
+        &'this self,
+        path: &CStr,
+        key: &CStr,
+        def: &'this CStr,
+    ) -> Cow<'this, str> {
+        self.get_cstr_raw(path, key, def).to_string_lossy()
     }
     fn get_cur_str_raw<'this>(
         &'this self,

@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use strum::IntoEnumIterator;
-use torcs_sd_bindings::c_api::car::{CarCorner, CarPrivate};
+use torcs_sd_bindings::c_api::car::{CarCorner, CarEnd, CarPrivate};
 use torcs_sd_bindings::c_api::parm::XmlCarModel;
 use torcs_sd_bindings::c_api::track::{
     Surface as _, Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos as _,
@@ -143,19 +143,31 @@ impl Speed {
                 .rear_clift()
                 .get(f32::ZERO) as f64;
         let heightfactor = 2.0f64 * (-3.0f64 * (1.5f64 * height_sum.get::<meter>()).powi(4)).exp();
-        let downforce = heightfactor * lift;
-        let drag = 0.645 * cx * area;
-        /*
-        const double heightFactor = 2.0 * std::exp(-3.0 * std::pow(1.5 * heightSum, 4));
-        downforce = heightFactor * lift;
-        drag = 0.645 * cx * area;
-        for (const char* wing : {SECT_FRNTWING, SECT_REARWING}) {
-            const double wingArea = GfParmGetNum(car->_carHandle, wing, PRM_WINGAREA, nullptr, 0.0f);
-            const double wingAngle = GfParmGetNum(car->_carHandle, wing, PRM_WINGANGLE, nullptr, 0.0f);
-            const double contribution = 1.23 * wingArea * std::sin(wingAngle);
+        let mut downforce = heightfactor * lift;
+        let mut drag = 0.645 * cx * area.get::<square_meter>();
+
+        for carend in CarEnd::iter() {
+            let wing_area = car
+                .car_handle()
+                .with_path()
+                .wing(carend)
+                .area()
+                .get(Area::ZERO)
+                .get::<square_meter>() as f64;
+            let wing_angle = car
+                .car_handle()
+                .with_path()
+                .wing(carend)
+                .angle()
+                .get(Angle::ZERO)
+                .to_64();
+            let contribution = 1.23 * wing_area * wing_angle.sin().get::<ratio>();
             downforce += 4.0 * contribution;
             drag += contribution;
         }
+        drag = drag.max(0.0f64);
+        let layout = car.car_handle().with_path().drivetrain()._type();
+        /*
         drag = std::max(0.0, drag);
         const char* layout = GfParmGetStr(car->_carHandle, SECT_DRIVETRAIN, PRM_TYPE, VAL_TRANS_RWD);
         drivenWheels = std::strcmp(layout, VAL_TRANS_FWD) == 0 ? DrivenWheels::Front :
