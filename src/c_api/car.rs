@@ -587,15 +587,15 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
     }
 
     fn engine_rpm(&self) -> AngularVelocity {
-        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpm)
+        AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpm)
     }
 
     fn engine_rpm_redline(&self) -> AngularVelocity {
-        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpmRedLine)
+        AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpmRedLine)
     }
 
     fn engine_rpm_max(&self) -> AngularVelocity {
-        AngularVelocity::new::<revolution_per_minute>(self.ccar_priv_().enginerpmMax)
+        AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpmMax)
     }
 
     fn engine_rpm_max_tq(&self) -> Torque {
@@ -933,5 +933,16 @@ impl<'track> CarWheelState<'track, CTrackSeg<'track>> for crate::ffi::tWheelStat
     }
     fn current_graining(&self) -> f32 {
         self.currentGraining
+    }
+}
+
+impl From<CarCorner> for CarEnd {
+    fn from(value: CarCorner) -> CarEnd {
+        match value {
+            CarCorner::FrontRight => CarEnd::Front,
+            CarCorner::FrontLeft => CarEnd::Front,
+            CarCorner::RearRight => CarEnd::Rear,
+            CarCorner::RearLeft => CarEnd::Rear,
+        }
     }
 }

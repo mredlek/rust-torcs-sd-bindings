@@ -1,5 +1,5 @@
 use torcs_sd_bindings::prelude::*;
-use uom::{ ConstZero};
+use uom::ConstZero;
 
 pub struct Braking;
 #[derive(Copy, Clone, PartialEq)]
@@ -83,7 +83,7 @@ impl Braking {
         return Length64::new::<meter>(z.ln_1p() / (2.0 * b));
     }
 
-    fn allowed_approach_speed(
+    pub fn allowed_approach_speed(
         final_speed: Velocity64,
         distance: Length64,
         a0: f64,

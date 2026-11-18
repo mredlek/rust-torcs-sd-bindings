@@ -1,38 +1,47 @@
 use std::sync::LazyLock;
 
 use strum::IntoEnumIterator;
+use torcs_sd_bindings::algtools::AngleExt as _;
 use torcs_sd_bindings::c_api::car::{
-    Car as _, CarCorner, CarEnd, CarInit as _, CarPrivate, CarWheelSpec,
+    Car as _, CarControl, CarCorner, CarEnd, CarInit as _, CarPrivate, CarWheelSpec, CarWheelState,
+    CarWithPrivate,
 };
 use torcs_sd_bindings::c_api::parm::{XmlCarModel, XmlCarModelTrans};
+use torcs_sd_bindings::c_api::raceman::TrackSituation;
 use torcs_sd_bindings::c_api::track::{
-    Surface as _, Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos as _,
+    Surface as _, Track, TrackSeg as _, TrackSegCorner as _, TrackSegType, TrkLocPos,
     TrkLocPosCorner as _, TrkLocPosStraight,
 };
+use torcs_sd_bindings::ffi::MAX_GEARS;
 use torcs_sd_bindings::prelude::*;
+use torcs_sd_bindings::robot::{RobotTypesRace, RobotTypesTrack};
+use torcs_sd_bindings::robottools::{SegmentLineFromStart, TrkLocPosExt as _};
 use uom::si::area::square_meter;
 use uom::si::f32::Area;
 use uom::ConstZero;
 
-use crate::brake::BrakingModel;
+use crate::brake::{Braking, BrakingModel};
 
 // Main chapter: change one setting at a time.
-static CORNER_MARGIN: f64 = 0.90; // allowance for path/model error
-static GRIP_RESERVE: f64 = 0.85; // allowance for the simplified tyre model
-static BRAKE_USAGE: f64 = 0.70; // fraction of model deceleration used for planning
-static BRAKE_MARGIN: LazyLock<Length64> = LazyLock::new(|| Length64::new::<meter>(5.0)); // meters
-static RESPONSE_TIME: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(0.4)); // seconds
-static SHIFT_UP: f64 = 0.88; // fraction of engine red line
-static SHIFT_DOWN: f64 = 0.75; // maximum predicted fraction in the lower gear
-static SHIFT_DELAY: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(0.7)); // seconds between gear requests
+pub const CORNER_MARGIN: f64 = 0.90; // allowance for path/model error
+pub const GRIP_RESERVE: f64 = 0.85; // allowance for the simplified tyre model
+pub const BRAKE_USAGE: f64 = 0.70; // fraction of model deceleration used for planning
+pub static BRAKE_MARGIN: LazyLock<Length64> = LazyLock::new(|| Length64::new::<meter>(5.0)); // meters
+pub static RESPONSE_TIME: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(0.4)); // seconds
+pub const SHIFT_UP: f64 = 0.88; // fraction of engine red line
+pub const SHIFT_DOWN: f64 = 0.75; // maximum predicted fraction in the lower gear
+pub static SHIFT_DELAY: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(0.7)); // seconds between gear requests
+pub static FUEL_DENSITY: LazyLock<uom::si::f64::MassConcentration> = LazyLock::new(|| {
+    uom::si::f64::MassConcentration::new::<uom::si::mass_concentration::kilogram_per_liter>(1.0f64)
+});
 
 // Optional readings: change these to compare the supplied implementations.
-static AERO_CORNERS: bool = true;
-static BRAKING_MODEL: BrakingModel = BrakingModel::AeroAnalytical;
-static ENABLE_ABS: bool = true;
-static ENABLE_TRACTION_CONTROL: bool = true;
+pub const AERO_CORNERS: bool = true;
+pub const BRAKING_MODEL: BrakingModel = BrakingModel::AeroAnalytical;
+pub const ENABLE_ABS: bool = true;
+pub const ENABLE_TRACTION_CONTROL: bool = true;
 
-#[derive(Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 enum DrivenWheels {
     Front,
     Rear,
@@ -49,18 +58,41 @@ impl From<XmlCarModelTrans> for DrivenWheels {
     }
 }
 
-struct Speed {
+impl DrivenWheels {
+    fn is_driven(&self, value: impl Into<CarEnd>) -> bool {
+        match self {
+            DrivenWheels::Front => value.into() == CarEnd::Front,
+            DrivenWheels::Rear => value.into() == CarEnd::Rear,
+            DrivenWheels::All => true,
+        }
+    }
+}
+
+#[derive(Debug, getset::CopyGetters)]
+pub struct Speed {
+    #[getset(get_copy = "pub")]
     driven_wheels: DrivenWheels,
+    #[getset(get_copy = "pub")]
     dry_mass: Mass64,
+    #[getset(get_copy = "pub")]
     tyre_grip: f64,
+    #[getset(get_copy = "pub")]
     minimum_surface_grip: f64,
+    #[getset(get_copy = "pub")]
     downforce: f64,
+    #[getset(get_copy = "pub")]
     drag: f64,
+    #[getset(get_copy = "pub")]
     track_length: Length64,
+    #[getset(get_copy = "pub")]
     segment_count: usize,
+    #[getset(get_copy = "pub")]
     last_shift_time: Time64,
+    #[getset(get_copy = "pub")]
     requested_gear: i32,
+    #[getset(get_copy = "pub")]
     target_speed: Velocity64,
+    #[getset(get_copy = "pub")]
     speed_bound: Velocity64, // gearing/redline bound for the finite braking search
 }
 
@@ -84,13 +116,11 @@ impl Default for Speed {
 }
 
 impl Speed {
-    fn clampUnit(value: f64) -> f64 {
-        value.clamp(0.0, 1.0)
+    fn clamp_unit(value: Ratio64) -> Ratio64 {
+        Ratio64::new::<ratio>(value.get::<ratio>().clamp(0.0f64, 1.0f64))
     }
 
-    fn distance_to_segment_end<'track, T: Track<'track> + ?Sized>(
-        position: <T as Track<'track>>::TrkLocPosUnknown,
-    ) -> Length {
+    fn distance_to_segment_end<'track>(position: &impl TrkLocPos<'track>) -> Length64 {
         let remaining: Length = match position.seg_type() {
             TrackSegType::Straight(position) => {
                 position.seg_straight().length() - position.to_start()
@@ -100,16 +130,26 @@ impl Speed {
                     * position.seg_corner().radius()
             }
         };
-        return position.seg().length().min(remaining).max(Length::ZERO);
+        return position
+            .seg()
+            .length()
+            .min(remaining)
+            .to_64()
+            .max(Length64::ZERO);
     }
 
-    fn configure<'track>(&mut self, track: &impl Track<'track>, car: impl CarPrivate<'track>) {
+    pub fn configure<'track>(
+        &mut self,
+        track: &impl Track<'track>,
+        car: &impl CarWithPrivate<'track>,
+    ) {
         self.segment_count = track.nseg().max(1) as usize;
         self.track_length = track.length().to_64();
         self.last_shift_time = Time64::new::<second>(-10.0f64);
         self.requested_gear = 1;
         self.target_speed = Velocity64::ZERO;
         self.dry_mass = car
+            .private()
             .car_handle()
             .with_path()
             .car()
@@ -119,10 +159,16 @@ impl Speed {
         self.tyre_grip = 100f64;
         let mut height_sum = Length64::ZERO;
         for corner in CarCorner::iter() {
-            self.tyre_grip = self
-                .tyre_grip
-                .min(car.car_handle().with_path().wheel(corner).mu().get(1.0f32) as f64);
+            self.tyre_grip = self.tyre_grip.min(
+                car.private()
+                    .car_handle()
+                    .with_path()
+                    .wheel(corner)
+                    .mu()
+                    .get(1.0f32) as f64,
+            );
             height_sum += car
+                .private()
                 .car_handle()
                 .with_path()
                 .wheel(corner)
@@ -135,8 +181,15 @@ impl Speed {
             f64::ZERO.max(track.seg().surface().friction() as f64),
             |cur, seg| cur.min(seg.surface().friction().max(f32::ZERO) as f64),
         );
-        let cx = car.car_handle().with_path().aerodynamics().cx().get(0.4f32) as f64;
+        let cx = car
+            .private()
+            .car_handle()
+            .with_path()
+            .aerodynamics()
+            .cx()
+            .get(0.4f32) as f64;
         let area = car
+            .private()
             .car_handle()
             .with_path()
             .aerodynamics()
@@ -144,12 +197,14 @@ impl Speed {
             .get(Area::new::<square_meter>(2.5f32))
             .to_64();
         let lift = car
+            .private()
             .car_handle()
             .with_path()
             .aerodynamics()
             .front_clift()
             .get(0.0f32) as f64
             + car
+                .private()
                 .car_handle()
                 .with_path()
                 .aerodynamics()
@@ -161,6 +216,7 @@ impl Speed {
 
         for carend in CarEnd::iter() {
             let wing_area = car
+                .private()
                 .car_handle()
                 .with_path()
                 .wing(carend)
@@ -168,6 +224,7 @@ impl Speed {
                 .get(Area::ZERO)
                 .get::<square_meter>() as f64;
             let wing_angle = car
+                .private()
                 .car_handle()
                 .with_path()
                 .wing(carend)
@@ -180,6 +237,7 @@ impl Speed {
         }
         drag = drag.max(0.0f64);
         self.driven_wheels = car
+            .private()
             .car_handle()
             .with_path()
             .drivetrain()
@@ -188,6 +246,7 @@ impl Speed {
             .into();
         self.speed_bound = Velocity64::ZERO;
         let radius = car
+            .private()
             .car()
             .init()
             .wheel(if self.driven_wheels == DrivenWheels::Front {
@@ -195,233 +254,305 @@ impl Speed {
             } else {
                 CarCorner::RearRight
             })
-            .wheel_radius();
+            .wheel_radius()
+            .to_64();
         self.speed_bound = car
+            .private()
             .gear_ratio()
             .iter()
-            .filter(|rat| *rat > &f32::ZERO)
-            .map(|rat| car.engine_rpm_redline() * radius / *rat)
-            .fold(Velocity64::ZERO, |cur, next| cur.max(next.to_64()));
-    }
-}
-
-/*
-void
-SpeedDriver::configure(tTrack* track, tCarElt* car)
-{
-    segmentCount = std::max(1, track->nseg);
-    trackLength = track->length;
-    lastShiftTime = -10.0;
-    requestedGear = 1;
-    targetSpeed = 0.0;
-    dryMass = GfParmGetNum(car->_carHandle, SECT_CAR, PRM_MASS, nullptr, 1000.0f);
-
-    const char* wheels[] = {SECT_FRNTRGTWHEEL, SECT_FRNTLFTWHEEL,
-        SECT_REARRGTWHEEL, SECT_REARLFTWHEEL};
-    tyreGrip = 100.0;
-    double heightSum = 0.0;
-    for (const char* wheel : wheels) {
-        tyreGrip = std::min(tyreGrip, double(GfParmGetNum(car->_carHandle, wheel, PRM_MU, nullptr, 1.0f)));
-        heightSum += GfParmGetNum(car->_carHandle, wheel, PRM_RIDEHEIGHT, nullptr, 0.2f);
-    }
-    tyreGrip = std::max(0.0, tyreGrip);
-    minimumSurfaceGrip = std::max(0.0, double(track->seg->surface->kFriction));
-    tTrackSeg* segment = track->seg;
-    for (int i = 0; i < segmentCount && segment; ++i, segment = segment->next) {
-        minimumSurfaceGrip = std::min(minimumSurfaceGrip, std::max(0.0, double(segment->surface->kFriction)));
+            .map(|rat| Ratio::new::<ratio>(*rat).to_64())
+            .filter(|rat| *rat > Ratio64::ZERO)
+            .map(|c| {
+                println!(
+                    "redline: {:?}, radius: {:?}, rat: {:?}",
+                    car.private().engine_rpm_redline(),
+                    radius,
+                    c
+                );
+                c
+            })
+            .map(|rat| Velocity64::from(car.private().engine_rpm_redline().to_64() * radius) / rat)
+            .fold(Velocity64::ZERO, |cur, next| {
+                println!("Gear max speed: {:?}", next);
+                cur.max(next)
+            });
     }
 
-    const double cx = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_CX, nullptr, 0.4f);
-    const double area = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_FRNTAREA, nullptr, 2.5f);
-    const double lift = GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_FCL, nullptr, 0.0f) +
-        GfParmGetNum(car->_carHandle, SECT_AERODYNAMICS, PRM_RCL, nullptr, 0.0f);
-    const double heightFactor = 2.0 * std::exp(-3.0 * std::pow(1.5 * heightSum, 4));
-    downforce = heightFactor * lift;
-    drag = 0.645 * cx * area;
-    for (const char* wing : {SECT_FRNTWING, SECT_REARWING}) {
-        const double wingArea = GfParmGetNum(car->_carHandle, wing, PRM_WINGAREA, nullptr, 0.0f);
-        const double wingAngle = GfParmGetNum(car->_carHandle, wing, PRM_WINGANGLE, nullptr, 0.0f);
-        const double contribution = 1.23 * wingArea * std::sin(wingAngle);
-        downforce += 4.0 * contribution;
-        drag += contribution;
+    fn resume_after_recovery(&mut self, time: Time64) {
+        self.requested_gear = 1;
+        self.last_shift_time = time;
     }
-    drag = std::max(0.0, drag);
-    const char* layout = GfParmGetStr(car->_carHandle, SECT_DRIVETRAIN, PRM_TYPE, VAL_TRANS_RWD);
-    drivenWheels = std::strcmp(layout, VAL_TRANS_FWD) == 0 ? DrivenWheels::Front :
-        (std::strcmp(layout, VAL_TRANS_4WD) == 0 ? DrivenWheels::All : DrivenWheels::Rear);
-    // Bound the search by the car's gearing, not a teaching speed limit.
-    speedBound = 0.0;
-    const double radius = car->_wheelRadius(drivenWheels == DrivenWheels::Front ? FRNT_RGT : REAR_RGT);
-    for (int gear = 1; gear < car->_gearNb; ++gear) {
-        const int index = gear + car->_gearOffset;
-        if (index >= 0 && index < MAX_GEARS && car->_gearRatio[index] > 0.0) {
-            speedBound = std::max(speedBound, double(car->_enginerpmRedLine) * radius / car->_gearRatio[index]);
+
+    fn speed_for_segment<'track, Car: CarWithPrivate<'track>>(
+        &self,
+        car: &Car,
+        segment: &<Car::Track as Track<'track>>::SegmentUnknown,
+    ) -> Velocity64 {
+        let mass: Mass64 = (self.dry_mass + car.private().fuel().to_64() * *FUEL_DENSITY)
+            .max(Mass64::new::<kilogram>(1.0f64));
+        let grip = 0.0f64.max(segment.surface().friction() as f64 * self.tyre_grip * GRIP_RESERVE);
+        let lift = if AERO_CORNERS { self.downforce } else { 0.0f64 };
+        let mut cap = self.speed_bound.max(car.speed().x().to_64());
+        if lift < f64::ZERO {
+            cap = cap.min(Velocity64::new::<meter_per_second>(
+                0.9f64 * (mass.get::<kilogram>() * 9.81 / -lift).sqrt(),
+            ));
+        }
+        match segment.seg_type() {
+            TrackSegType::Corner(corner) => {
+                CORNER_MARGIN
+                    * Braking::corner_speed(
+                        corner.radius().to_64(),
+                        grip,
+                        mass,
+                        lift,
+                        cap / CORNER_MARGIN,
+                    )
+            }
+            TrackSegType::Straight(_) => cap,
         }
     }
-}
 
-void
-SpeedDriver::resumeAfterRecovery(double time)
-{
-    requestedGear = 1;
-    lastShiftTime = time;
-}
+    fn choose_target_speed<'track>(&self, car: &impl CarWithPrivate<'track>) -> Velocity64 {
+        let segment = car.trkpos().seg();
+        let grip = self.minimum_surface_grip * self.tyre_grip * GRIP_RESERVE;
+        let mass = Mass64::new::<kilogram>(1.0f64)
+            .max(self.dry_mass + car.private().fuel().to_64() * *FUEL_DENSITY);
+        let a0 = BRAKE_USAGE * grip * 9.81;
+        let b = if BRAKING_MODEL == BrakingModel::Basic {
+            0.064
+        } else {
+            BRAKE_USAGE * (grip + self.downforce + self.drag) / mass.get::<kilogram>()
+        };
+        let speed = Velocity64::ZERO.max(car.speed().x().to_64());
+        let margin = *BRAKE_MARGIN + (*RESPONSE_TIME * speed);
+        let fastest = speed.max(self.speed_bound);
+        let weakest =
+            a0.min(a0 + b * fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>());
+        let horizon = if weakest > f64::ZERO {
+            self.track_length.min(
+                Length64::new::<meter>(
+                    fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>()
+                        / (2.0f64 * weakest),
+                ) + margin,
+            )
+        } else {
+            self.track_length
+        };
+        let mut target = self.speed_for_segment(car, &segment);
+        let mut distance: Length64 = Self::distance_to_segment_end(&car.trkpos());
+        let start_segid = segment.id();
+        let mut next_segment = segment.next_trackseg();
+        for _ in 1..self.segment_count {
+            let Some(segment) = next_segment else {
+                break;
+            };
+            if segment.id() == start_segid || distance > horizon {
+                break;
+            }
+            let upcoming = self.speed_for_segment(car, &segment);
+            let allowed = Braking::allowed_approach_speed(
+                upcoming,
+                Length64::ZERO.max(distance - margin),
+                a0,
+                b,
+                BRAKING_MODEL,
+                fastest,
+            );
+            target = target.min(allowed);
+            distance += Length64::ZERO.max(segment.length().to_64());
+            next_segment = segment.next_trackseg();
+        }
+        target
+    }
 
-double
-SpeedDriver::speedForSegment(tCarElt* car, tTrackSeg* segment) const
-{
-    const double mass = std::max(1.0, dryMass + car->_fuel);
-    const double grip = std::max(0.0, double(segment->surface->kFriction)) * tyreGrip * GRIP_RESERVE;
-    const double lift = AERO_CORNERS ? downforce : 0.0;
-    double cap = std::max(speedBound, double(car->_speed_x));
-    if (lift < 0.0) {
-        cap = std::min(cap, 0.9 * std::sqrt(mass * 9.81 / -lift));
-    }
-    if (segment->type == TR_STR) {
-        return cap;
-    }
-    // Apply the margin to the uncapped model speed, then the driving cap.
-    return std::min(cap, CORNER_MARGIN * cornerSpeed(segment->radius, grip, mass, lift, cap / CORNER_MARGIN));
-}
-
-double
-SpeedDriver::chooseTargetSpeed(tCarElt* car) const
-{
-    tTrackSeg* segment = car->_trkPos.seg;
-    const double grip = minimumSurfaceGrip * tyreGrip * GRIP_RESERVE;
-    const double mass = std::max(1.0, dryMass + car->_fuel);
-    const double a0 = BRAKE_USAGE * grip * 9.81;
-    const double b = BRAKING_MODEL == BrakingModel::Basic ? 0.0 :
-        BRAKE_USAGE * (grip * downforce + drag) / mass;
-    const double speed = std::max(0.0, double(car->_speed_x));
-    const double margin = BRAKE_MARGIN + RESPONSE_TIME * speed;
-    const double fastest = std::max(speed, speedBound);
-    const double weakest = std::min(a0, a0 + b * fastest * fastest);
-    const double horizon = weakest > 0.0 ?
-        std::min(trackLength, fastest * fastest / (2.0 * weakest) + margin) : trackLength;
-    double target = speedForSegment(car, segment);
-    double distance = distanceToSegmentEnd(car->_trkPos);
-    tTrackSeg* start = segment;
-    segment = segment->next;
-    for (int i = 1; i < segmentCount && segment && segment != start && distance <= horizon; ++i) {
-        const double upcoming = speedForSegment(car, segment);
-        const double allowed = allowedApproachSpeed(upcoming, std::max(0.0, distance - margin),
-            a0, b, BRAKING_MODEL, fastest);
-        target = std::min(target, allowed);
-        distance += std::max(0.0, double(segment->length));
-        segment = segment->next;
-    }
-    return target;
-}
-
-static double
-gearRatio(tCarElt* car, int gear)
-{
-    const int index = gear + car->_gearOffset;
-    if (gear < 1 || gear >= car->_gearNb || index < 0 || index >= MAX_GEARS) {
-        return 0.0;
-    }
-    return car->_gearRatio[index];
-}
-
-int
-SpeedDriver::chooseGear(tCarElt* car, double time)
-{
-    if (car->_gear < 1) {
-        requestedGear = 1;
-        return requestedGear;
-    }
-    if (car->_gear != requestedGear || time - lastShiftTime < SHIFT_DELAY) {
-        return requestedGear;
-    }
-    const int gear = car->_gear;
-    const double ratio = gearRatio(car, gear);
-    const double radius = car->_wheelRadius(drivenWheels == DrivenWheels::Front ? FRNT_RGT : REAR_RGT);
-    if (ratio <= 0.0 || radius <= 0.0 || car->_enginerpmRedLine <= 0.0) {
-        return gear;
-    }
-    const double wheelSpeed = std::max(0.0, double(car->_speed_x)) / radius;
-    const double redLine = car->_enginerpmRedLine; // rad/s, despite the member's name
-    if (gearRatio(car, gear + 1) > 0.0 && car->_enginerpm > SHIFT_UP * redLine &&
-        wheelSpeed * ratio > 0.80 * redLine) {
-        requestedGear = gear + 1;
-    } else if (gear > 1 && gearRatio(car, gear - 1) > 0.0 &&
-        car->_enginerpm < 0.55 * redLine && wheelSpeed * gearRatio(car, gear - 1) < SHIFT_DOWN * redLine) {
-        requestedGear = gear - 1;
-    }
-    if (requestedGear != gear) {
-        lastShiftTime = time;
-    }
-    return requestedGear;
-}
-
-double
-SpeedDriver::filterABS(tCarElt* car, double brake) const
-{
-    if (!ENABLE_ABS || car->_speed_x < 3.0) {
-        return brake;
-    }
-    double rollingRatio = 0.0;
-    for (int i = 0; i < 4; ++i) {
-        rollingRatio += car->_wheelSpinVel(i) * car->_wheelRadius(i) / car->_speed_x;
-    }
-    rollingRatio /= 4.0;
-    return rollingRatio < 0.9 ? brake * clampUnit(rollingRatio) : brake;
-}
-
-double
-SpeedDriver::filterTraction(tCarElt* car, double throttle) const
-{
-    if (!ENABLE_TRACTION_CONTROL || car->_speed_x < 0.0) {
-        return throttle;
-    }
-    double drivenSpeed = 0.0;
-    int count = 0;
-    for (int i = 0; i < 4; ++i) {
-        const bool front = i == FRNT_RGT || i == FRNT_LFT;
-        if (drivenWheels == DrivenWheels::All ||
-            (front && drivenWheels == DrivenWheels::Front) || (!front && drivenWheels == DrivenWheels::Rear)) {
-            drivenSpeed += car->_wheelSpinVel(i) * car->_wheelRadius(i);
-            ++count;
+    fn gear_ratio<'track>(car: &impl CarWithPrivate<'track>, gear: i32) -> Ratio64 {
+        let index = gear as usize + car.private().gear_offset();
+        if gear < 1
+            || gear > car.private().gear_nb() as i32
+            || index < 0
+            || index >= MAX_GEARS as usize
+        {
+            Ratio64::ZERO
+        } else {
+            Ratio64::new::<ratio>(car.private().gear_ratio()[index] as f64)
         }
     }
-    drivenSpeed /= count;
-    // Reduce progressively rather than alternating full power and zero power.
-    const double slip = drivenSpeed - car->_speed_x;
-    return std::max(0.0, throttle - std::max(0.0, slip - 2.0) / 10.0);
-}
 
-void
-SpeedDriver::applySpeedTarget(tCarElt* car, double target, double brakeLimit)
-{
-    targetSpeed = std::max(0.0, target);
-    const double error = targetSpeed - car->_speed_x;
-    const double throttle = error > 0.3 ? clampUnit(0.12 + 0.18 * error) : 0.0;
-    double brake = error < -0.35 ? std::min(clampUnit(brakeLimit), 0.18 * (-error - 0.35)) : 0.0;
-    if (targetSpeed < 0.1 && std::fabs(car->_speed_x) < 1.0) {
-        brake = std::max(brake, 0.4);
+    fn choose_gear<'track>(&mut self, car: &impl CarWithPrivate<'track>, time: Time64) -> i32 {
+        if car.private().gear() < 1 {
+            self.requested_gear = 1;
+            return self.requested_gear;
+        }
+        if car.private().gear() != self.requested_gear || time - self.last_shift_time < *SHIFT_DELAY
+        {
+            return self.requested_gear;
+        }
+        let gear = car.private().gear();
+        let gratio = Self::gear_ratio(car, gear);
+        let radius = car
+            .init()
+            .wheel(if self.driven_wheels == DrivenWheels::Front {
+                CarCorner::FrontRight
+            } else {
+                CarCorner::RearRight
+            })
+            .wheel_radius()
+            .to_64();
+        if gratio < Ratio64::ZERO
+            || radius < Length64::ZERO
+            || car.private().engine_rpm_redline() <= AngularVelocity::ZERO
+        {
+            return gear;
+        }
+        let wheelspeed: AngularVelocity64 =
+            AngularVelocity64::ZERO.max((car.speed().x().to_64() / radius).into());
+        let redline = car.private().engine_rpm_redline().to_64();
+        if Self::gear_ratio(car, gear + 1) > Ratio64::ZERO
+            && car.private().engine_rpm().to_64() > SHIFT_UP * redline
+            && wheelspeed * gratio.get::<ratio>() > 0.80f64 * redline
+        {
+            self.requested_gear = gear + 1;
+        } else if gear > 1
+            && Self::gear_ratio(car, gear - 1) > Ratio64::ZERO
+            && car.private().engine_rpm().to_64() < 0.55f64 * redline
+            && wheelspeed * Self::gear_ratio(car, gear - 1).get::<ratio>() < SHIFT_DOWN * redline
+        {
+            self.requested_gear = gear - 1;
+        }
+        if self.requested_gear != gear {
+            self.last_shift_time = time;
+        }
+        self.requested_gear
     }
-    car->ctrl.accelCmd = static_cast<tdble>(clampUnit(filterTraction(car, throttle)));
-    car->ctrl.brakeCmd = static_cast<tdble>(clampUnit(filterABS(car, brake)));
-}
 
-void
-SpeedDriver::drive(tCarElt* car, tSituation* situation)
-{
-    car->ctrl = tCarCtrl{};
-    if (car->_speed_x < -0.3) {
-        // Do not request a forward gear while still rolling backwards.
-        car->ctrl.gear = car->_gear;
-        car->ctrl.brakeCmd = 0.8f;
-        targetSpeed = 0.0;
-        return;
+    fn filter_abs<'track>(&self, car: &impl CarWithPrivate<'track>, brake: Ratio64) -> Ratio64 {
+        if !ENABLE_ABS || car.speed().x() < Velocity::new::<meter_per_second>(3.0f32) {
+            return brake;
+        }
+        let mut rolling_ratio = Ratio64::ZERO;
+        for corner in CarCorner::iter() {
+            let wheel_velocity: Velocity64 = (car.private().wheel(corner).spin_vel().to_64()
+                * car.init().wheel(corner).wheel_radius().to_64())
+            .into();
+            rolling_ratio += wheel_velocity / car.speed().x().to_64()
+        }
+        rolling_ratio = rolling_ratio / 4.0f64;
+        if rolling_ratio < Ratio64::new::<ratio>(0.9f64) {
+            Self::clamp_unit(rolling_ratio)
+        } else {
+            brake
+        }
     }
-    // Keep the familiar steering rule; this chapter changes longitudinal control.
-    double angle = RtTrackSideTgAngleL(&car->_trkPos) - car->_yaw;
-    NORM_PI_PI(angle);
-    angle -= car->_trkPos.toMiddle / car->_trkPos.seg->width;
-    car->ctrl.steer = static_cast<tdble>(std::max(-1.0, std::min(1.0, angle / car->_steerLock)));
-    applySpeedTarget(car, chooseTargetSpeed(car));
-    car->ctrl.gear = chooseGear(car, situation->currentTime);
+
+    fn filter_traction<'track>(
+        &self,
+        car: &impl CarWithPrivate<'track>,
+        throttle: Ratio64,
+    ) -> Ratio64 {
+        static SLIP_MARGIN: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(2.0f64));
+        if !ENABLE_TRACTION_CONTROL || car.speed().x() < Velocity::ZERO {
+            return throttle;
+        }
+        let (driven_speeds, count) = CarCorner::iter()
+            .filter(|corner| self.driven_wheels.is_driven(*corner))
+            .map(|corner| {
+                Velocity::from(
+                    car.private().wheel(corner).spin_vel()
+                        * car.init().wheel(corner).wheel_radius(),
+                )
+                .to_64()
+            })
+            .fold((Velocity64::ZERO, 0), |(cur, count), next| {
+                (cur + next, count + 1)
+            });
+        let driven_speed = driven_speeds / count as f64;
+        let slip = driven_speed - car.speed().x().to_64();
+        Ratio64::ZERO.max(
+            throttle
+                - Ratio64::new::<ratio>(
+                    Velocity64::ZERO
+                        .max(slip - *SLIP_MARGIN)
+                        .get::<meter_per_second>(),
+                ) / 10.0,
+        )
+    }
+
+    fn apply_speed_target<'track>(
+        &self,
+        car: &impl CarWithPrivate<'track>,
+        target: Velocity64,
+        brake_limit: Ratio64,
+        car_control: &mut CarControl,
+    ) {
+        static SPEED_TO_RATIO: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(0.18f64));
+        static THROTTLE_ERROR_THRESHOLD: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(0.3f64));
+        static BRAKE_ERROR_TRESHOLD: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(0.35f64));
+        static TARGET_SPEED_TRESHOLD: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(0.1));
+        static CAR_SPEED_TRESHOLD: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(1.0));
+        static THROTTLE_CONST: LazyLock<Ratio64> = LazyLock::new(|| Ratio64::new::<ratio>(0.12f64));
+        static MAX_BRAKE_ON_LOW_SPEEDS: LazyLock<Ratio64> =
+            LazyLock::new(|| Ratio64::new::<ratio>(0.4f64));
+        let target_speed: Velocity64 = Velocity64::ZERO.max(target);
+        let error: Velocity64 = target_speed - car.speed().x().to_64();
+        let throttle: Ratio64 = if error > *THROTTLE_ERROR_THRESHOLD {
+            Self::clamp_unit(*THROTTLE_CONST + error / *SPEED_TO_RATIO)
+        } else {
+            Ratio64::ZERO
+        };
+        let mut brake = if error < *BRAKE_ERROR_TRESHOLD {
+            Self::clamp_unit(brake_limit).min((-error - *BRAKE_ERROR_TRESHOLD) / *SPEED_TO_RATIO)
+        } else {
+            Ratio64::ZERO
+        };
+        if target_speed < *TARGET_SPEED_TRESHOLD
+            && car.speed().x().abs().to_64() < *CAR_SPEED_TRESHOLD
+        {
+            brake = brake.max(*MAX_BRAKE_ON_LOW_SPEEDS);
+        }
+        car_control.accel_cmd =
+            Self::clamp_unit(self.filter_traction(car, throttle)).get::<ratio>() as f32;
+        car_control.brake_cmd = Self::clamp_unit(self.filter_abs(car, brake)).get::<ratio>() as f32;
+    }
+
+    pub fn drive<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track>>(
+        &mut self,
+        car: &RT::PrivateCar,
+        situation: &RT::TrackSituation,
+    ) -> CarControl {
+        static SPEED_THRESHOLD: LazyLock<Velocity64> =
+            LazyLock::new(|| Velocity64::new::<meter_per_second>(0.3f64));
+        static DEFAULT_BRAKE_LIMIT: LazyLock<Ratio64> =
+            LazyLock::new(|| Ratio64::new::<ratio>(1.0f64));
+        let mut car_control = CarControl::default();
+        if car.speed().x().to_64() < -*SPEED_THRESHOLD {
+            car_control.gear = car.private().gear() as i8;
+            car_control.brake_cmd = 0.8f32;
+            self.target_speed = Velocity64::ZERO;
+            return car_control;
+        }
+        let local_pos = car.trkpos().into_segment_line_from_start();
+        let track_angle = local_pos.angle();
+        let mut angle = (track_angle - car.yaw()).norm_pi_pi();
+        angle -= Angle::from(local_pos.to_middle() / local_pos.width());
+        car_control.steer = (angle / car.init().steer_lock())
+            .value
+            .clamp(-1.0f32, 1.0f32);
+
+        self.apply_speed_target(
+            car,
+            self.choose_target_speed(car),
+            *DEFAULT_BRAKE_LIMIT,
+            &mut car_control,
+        );
+        car_control.gear = self.choose_gear(car, situation.current_time()) as i8;
+        println!("Car control: {:?}", car_control);
+        car_control
+    }
 }
-*/

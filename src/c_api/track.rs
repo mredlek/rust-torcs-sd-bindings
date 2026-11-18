@@ -135,7 +135,7 @@ pub trait Surface<'track>: HasTrack<'track> {
 }
 
 pub trait HasTrack<'track> {
-    type Track: Track<'track>;
+    type Track: Track<'track> + 'track;
 }
 
 macro_rules! tracktype {

@@ -1,7 +1,7 @@
 use bumpalo::Bump;
-mod brake;
-mod recovery;
-mod speed;
+pub mod brake;
+pub mod recovery;
+pub mod speed;
 use torcs_sd_bindings::c_api::car::Car;
 use torcs_sd_bindings::c_api::raceman::TrackSituation;
 use torcs_sd_bindings::c_api::track::Track;
@@ -20,13 +20,16 @@ use torcs_sd_bindings::{
 };
 use uom::si::f32::Velocity;
 
-use crate::recovery::Recovery;
+pub use crate::recovery::Recovery;
+pub use crate::speed::Speed;
 
 #[allow(dead_code)]
 struct Tutorial3 {}
 
+#[derive(Debug, Default)]
 struct Tutorial3Race {
     recovery: recovery::Recovery,
+    speed: speed::Speed,
 }
 
 torcs_sd_bindings::robotmodule!(tutorial3: crate::Tutorial3);
@@ -89,10 +92,9 @@ impl Robot for Tutorial3 {
         args: RobotArgsNewRace<'module, 'track, 'race, 'call, RT, Self>,
         _arena: &'track Bump,
     ) -> Self::RaceData<'module, 'track, 'race, RT> {
-        let mut racedata = Tutorial3Race {
-            recovery: Recovery::new(),
-        };
+        let mut racedata = Tutorial3Race::default();
         racedata.recovery.reset(args.s.current_time());
+        racedata.speed.configure(args.track, args.car);
         racedata
     }
 
@@ -124,7 +126,9 @@ impl Robot for Tutorial3 {
             args.race_data.recovery.reset(args.s.current_time());
             return control;
         }
-        todo!()
+        args.race_data
+            .speed
+            .drive::<RT>(args.car, RT::as_tracksituation(&args.s))
     }
 
     fn shutdown<

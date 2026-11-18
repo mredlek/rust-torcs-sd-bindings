@@ -624,6 +624,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutorial4"
+version = "0.1.0"
+dependencies = [
+ "bumpalo",
+ "getset",
+ "strum",
+ "torcs-sd-bindings",
+ "tutorial3",
+ "uom",
+]
+
+[[package]]
+name = "tutorial5"
+version = "0.1.0"
+dependencies = [
+ "bumpalo",
+ "getset",
+ "strum",
+ "torcs-sd-bindings",
+ "tutorial4",
+ "uom",
+]
+
+[[package]]
+name = "tutorial6"
+version = "0.1.0"
+dependencies = [
+ "bumpalo",
+ "getset",
+ "strum",
+ "torcs-sd-bindings",
+ "tutorial5",
+ "uom",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

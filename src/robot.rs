@@ -427,6 +427,9 @@ pub trait RobotTypesRace<'module: 'track, 'track: 'race, 'race>:
     RobotTypesTrack<'module, 'track>
 {
     type RaceSituation: RaceSituation<'module, 'track, 'race, Self>;
+    fn as_tracksituation<'this>(
+        s: &'this Self::RaceSituation,
+    ) -> &'this <Self as RobotTypesTrack<'module, 'track>>::TrackSituation;
 }
 
 pub(crate) struct RobotTypesCapi;
@@ -442,6 +445,11 @@ impl<'module: 'track, 'track: 'race, 'race> RobotTypesRace<'module, 'track, 'rac
     for RobotTypesCapi
 {
     type RaceSituation = CSituation<'track>;
+    fn as_tracksituation<'this>(
+        s: &'this Self::RaceSituation,
+    ) -> &'this <Self as RobotTypesTrack<'module, 'track>>::TrackSituation {
+        s
+    }
 }
 
 pub struct RobotArgsNewTrack<

@@ -4,6 +4,7 @@ use torcs_sd_bindings::algtools::AngleExt;
 
 use torcs_sd_bindings::c_api::car::CarInit;
 use torcs_sd_bindings::c_api::tgf::PosLocalGlobal;
+use torcs_sd_bindings::robottools::TrkLocPosExt;
 use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
@@ -125,10 +126,7 @@ impl Recovery {
     ) -> CarControl {
         let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
         self.previousTime = situation.current_time();
-        let local_pos = SegmentLineFromStart::<
-            '_,
-            <RT as RobotTypesTrack<'module, 'track>>::Track,
-        >::from_loc_pos(car.trkpos());
+        let local_pos = car.trkpos().into_segment_line_from_start();
         let track_angle = local_pos.angle();
         println!("track_angle {}", track_angle.get::<degree>());
         let angle = (track_angle - car.yaw()).norm_pi_pi();

@@ -446,7 +446,7 @@ macro_rules! xmlfile {
             }
         }
     };
-    (def root: $root:ident, parent: $parent:ident, list($name:ident, $xmlname:literal, $start:literal..)) => {
+    (def root: $root:ident, parent: $parent:ident, list($name:ident, $start:literal..)) => {
         #[derive(Clone, Debug)]
         pub struct $name {
             index: usize,
@@ -460,8 +460,6 @@ macro_rules! xmlfile {
                 if s.is_empty() {
                     s.push('/');
                 }
-                s.push_str($xmlname);
-                s.push('/');
                 s.push_str(self.index.to_string().as_str());
             }
 
@@ -605,17 +603,17 @@ macro_rules! xmlfile {
             ParmWithPath { parm: self.parm, path: self.path.$fnname(val) }
         }
     };
-    (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
-        xmlfile!(def root: $root, parent: $parent, list($innerty, $xmlname, $xmlstart..));
+    (defitem, root: $root:ident, parent: $parent:ident, fnname: $fnname:ident, list($innerty:ident, $xmlstart:literal.., $inner:tt)) => {
+        xmlfile!(def root: $root, parent: $parent, list($innerty, $xmlstart..));
         xmlfile!(imp root: $root, list($innerty, $inner));
     };
-    (implitem, root: $root:ident, fnname: $fnname:ident, list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
+    (implitem, root: $root:ident, fnname: $fnname:ident, list($innerty:ident, $xmlstart:literal.., $inner:tt)) => {
         pub fn $fnname(self, index: usize) -> $innerty
         {
             $innerty { parent: self, index }
         }
     };
-    (impl_parm_item, root: $root:ident, fnname: $fnname:ident, structname: $structname:ident, list($innerty:ident, $xmlname:literal, $xmlstart:literal.., $inner:tt)) => {
+    (impl_parm_item, root: $root:ident, fnname: $fnname:ident, structname: $structname:ident, list($innerty:ident, $xmlstart:literal.., $inner:tt)) => {
         pub fn $fnname(self, index: usize) -> ParmWithPath<'parm, $root, $innerty>
         {
             ParmWithPath { parm: self.parm, path: self.path.$fnname(index) }
@@ -634,10 +632,12 @@ xmlfile!(root(XmlCarModel,
             speedometer_texture: string(c"speedometer texture"),
             speedometer_min_value: number(uom::si::f32::Velocity, c"speedometer min value"),
             speedometer_max_value: number(uom::si::f32::Velocity, c"speedometer max value"),
-            ranges: list(XmlCarModelRanges, "Ranges", 1.., {
-                theshold: number(c"treshold"),
-                car: string(c"car"),
-                wheels: string(c"wheels")
+            ranges: section(XmlCarModelRanges, "Ranges", {
+                range: list(XmlCarModelRange, 1.., {
+                    theshold: number(c"treshold"),
+                    car: string(c"car"),
+                    wheels: string(c"wheels")
+                })
             })
         }),
         car: section(XmlCarModelCar, "Car", {
@@ -667,10 +667,12 @@ xmlfile!(root(XmlCarModel,
         }),
         gearbox: section(XmlCarModelGearbox, "Gearbox", {
             shift_time: number(uom::si::f32::Time, c"shift time"),
-            gears: list(XmlCarModelGearboxGears, "gears", 1..,{
-                ratio: number(c"ratio"),
-                inertia: number(c"inertia"),
-                efficiency: number(c"efficiency")
+            gears: section(XmlCarModelGearboxGears, "gears",{
+                gear: list(XmlCarModelGearboxGear, 1.., {
+                    ratio: number(c"ratio"),
+                    inertia: number(c"inertia"),
+                    efficiency: number(c"efficiency")
+                })
             })
         }),
         engine: section(XmlCarModelEngine, "Engine", {
@@ -682,9 +684,11 @@ xmlfile!(root(XmlCarModel,
             turbo_rpm: number(uom::si::f32::AngularVelocity, c"turbo rpm"),
             turbo_factor: number(c"turbo factor"),
             turbo_lag: number(c"turbo lag")
-,           data_points: list(XmlCarModelEngineDataPoints, "data points", 1.., {
-                rpm: number(uom::si::f32::AngularVelocity, c"rpm"),
-                tq: number(uom::si::f32::Torque, c"Tq")
+,           data_points: section(XmlCarModelEngineDataPoints, "data points", {
+                data_point: list(XmlCarModelEngineDataPoint, 1.., {
+                    rpm: number(uom::si::f32::AngularVelocity, c"rpm"),
+                    tq: number(uom::si::f32::Torque, c"Tq")
+                })
             })
         }),
         drivetrain: section(XmlCarModelDrivetrain, "Drivetrain", {

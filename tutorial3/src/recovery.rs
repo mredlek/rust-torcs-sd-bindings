@@ -4,6 +4,7 @@ use torcs_sd_bindings::algtools::AngleExt;
 
 use torcs_sd_bindings::c_api::car::CarInit;
 use torcs_sd_bindings::c_api::tgf::PosLocalGlobal;
+use torcs_sd_bindings::robottools::TrkLocPosExt as _;
 use torcs_sd_bindings::{
     c_api::{
         car::{Car, CarControl, CarCorner, CarPrivate, CarWithPrivate as _},
@@ -36,13 +37,14 @@ pub(crate) struct BarrierClearance {
     rear: Length,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum RecoveryMode {
     Driving,
     Backing,
     Forward,
 }
-pub(crate) struct Recovery {
+#[derive(Debug)]
+pub struct Recovery {
     mode: RecoveryMode,
     stuck_time: Time64,
     previous_time: Time64,
@@ -72,7 +74,6 @@ impl BarrierClearance {
         car: &'this RT::PrivateCar,
     ) -> BarrierClearance {
         let mut res = Self::new();
-        println!("Carcorner");
         for corner_item in CarCorner::iter() {
             let corner_point = car.corner(corner_item).global_pos().xy();
             if let Some(local) = get_robottools(_types).track_global_to_local(
@@ -80,7 +81,6 @@ impl BarrierClearance {
                 car.trkpos().seg(),
                 LocPosType::Track,
             ) {
-                println!("local point {:?}", local);
                 res.left = res.left.min(local.to_left());
                 res.right = res.left.min(local.to_right());
                 let space = local.to_left().min(local.to_right());
@@ -98,20 +98,23 @@ impl BarrierClearance {
     }
 }
 
-impl Recovery {
-    pub(crate) fn new() -> Self {
+impl Default for Recovery {
+    fn default() -> Self {
         Self {
             mode: RecoveryMode::Driving,
             stuck_time: Time64::ZERO,
             previous_time: Time64::ZERO,
         }
     }
-    pub(crate) fn reset(&mut self, time: Time64) {
+}
+
+impl Recovery {
+    pub fn reset(&mut self, time: Time64) {
         self.mode = RecoveryMode::Driving;
         self.stuck_time = Time64::ZERO;
         self.previous_time = time;
     }
-    pub(crate) fn drive_if_needed<
+    pub fn drive_if_needed<
         'module: 'track,
         'track: 'race,
         'race: 'this,
@@ -125,23 +128,14 @@ impl Recovery {
     ) -> Option<CarControl> {
         let elapsed = (situation.current_time() - self.previous_time).max(Time64::ZERO);
         self.previous_time = situation.current_time();
-        let local_pos = SegmentLineFromStart::<
-            '_,
-            <RT as RobotTypesTrack<'module, 'track>>::Track,
-        >::from_loc_pos(car.trkpos());
+        let local_pos = car.trkpos().into_segment_line_from_start();
         let track_angle = local_pos.angle();
-        println!("track_angle {}", track_angle.get::<degree>());
         let angle = (track_angle - car.yaw()).norm_pi_pi();
         let clearance = BarrierClearance::measure_clearance(types, car);
         let speed = car.speed().xy().speed();
 
         if self.mode == RecoveryMode::Driving {
             let misplaced = angle.abs() > *ENTRY_ANGLE || clearance.minimum() < *NEAR_BARRIER;
-            println!(
-                "misplaced: {}, stuckTime: {}",
-                misplaced,
-                self.stuck_time.get::<second>()
-            );
             if situation.current_time() >= Time64::ZERO && speed < *SLOW_SPEED && misplaced {
                 self.stuck_time += elapsed;
             } else {
@@ -154,12 +148,6 @@ impl Recovery {
                 } else {
                     angle > Angle::ZERO
                 };
-                println!(
-                    "Clearance: {} {}, angle: {}",
-                    clearance.left.get::<meter>(),
-                    clearance.right.get::<meter>(),
-                    angle.get::<degree>()
-                );
                 self.mode = if points_out {
                     RecoveryMode::Backing
                 } else {
