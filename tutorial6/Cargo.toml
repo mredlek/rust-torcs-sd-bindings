@@ -1,0 +1,15 @@
+[package]
+name = "tutorial6"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bumpalo = { version = "3.20.3", features = ["std"] }
+getset = "0.1.7"
+strum = "0.28.0"
+torcs-sd-bindings = { "path" = ".." }
+tutorial5 = { "path" = "../tutorial5" }
+uom = { version = "0.38.0", features = ["autoconvert"] }
+
+[lib]
+crate-type=["cdylib", "staticlib"]
