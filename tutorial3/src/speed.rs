@@ -20,7 +20,7 @@ use uom::si::area::square_meter;
 use uom::si::f32::Area;
 use uom::ConstZero;
 
-use crate::brake::{Braking, BrakingModel};
+use crate::braking::{Braking, BrakingModel};
 
 // Main chapter: change one setting at a time.
 pub const CORNER_MARGIN: f64 = 0.90; // allowance for path/model error

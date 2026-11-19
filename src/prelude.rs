@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 pub use crate::algtools::{
     AccelerationVector3, Length64Point2, Length64Point3, LengthPoint2, LengthPoint3,
     QuantityFrom64Ext, QuantityTo64Ext, VelocityVector3,
@@ -65,3 +67,8 @@ pub const QUARTER_TURN_ROTATION: nalgebra::Rotation2<f32> =
     nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX);
 pub const QUARTER_TURN_ROTATION64: nalgebra::Rotation2<f64> =
     nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX64);
+pub const RATIO_ONE: Ratio = Ratio {
+    dimension: PhantomData,
+    units: PhantomData,
+    value: 1.0f32,
+};

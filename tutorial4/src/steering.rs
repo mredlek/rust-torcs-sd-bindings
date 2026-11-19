@@ -1,22 +1,103 @@
-use std::sync::LazyLock;
+use std::{mem::MaybeUninit, sync::LazyLock};
 
 use torcs_sd_bindings::{
-    c_api::track::{SegmentCorner, TrackSeg, TrackSegCorner, TrackSegType},
+    algtools::Length64Vector2,
+    c_api::track::{SegmentCorner, TrackSeg, TrackSegCorner, TrackSegType, TrkLocPos},
     prelude::*,
+    robottools::{SegmentLineFromStart, TrkLocPosExt as _},
 };
 use uom::ConstZero as _;
 
+pub static CONSTS: LazyLock<Consts> = LazyLock::<Consts>::new(|| Consts::default());
+
 const USE_LOOKAHEAD: bool = true;
-static LOOKAHEAD_BASE: LazyLock<Length64> = LazyLock::new(|| Length64::new::<meter>(8.0)); // metres
-static LOOKAHEAD_TIME: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(0.33)); // seconds
 const ENABLE_EDGE_FEEDBACK: bool = true;
-static EDGE_MARGIN: LazyLock<Length64> = LazyLock::new(|| Length64::new::<meter>(1.0)); // metres from the car's corners
-static REJOIN_SPEED: LazyLock<Velocity64> =
-    LazyLock::new(|| Velocity64::new::<meter_per_second>(5.0)); // m/s at or beyond a road edge
+pub struct Consts {
+    lookahead_base: Length64,
+    lookahaed_time: Time64,
+    edge_margin: Length64,
+    rejoin_speed: Velocity64,
+}
+
+impl Default for Consts {
+    fn default() -> Self {
+        Self {
+            lookahead_base: Length64::new::<meter>(8.0),
+            lookahaed_time: Time64::new::<second>(0.33),
+            edge_margin: Length64::new::<meter>(1.0), // metres from the car's corners
+            rejoin_speed: Velocity64::new::<meter_per_second>(5.0), // m/s at or beyond a road edge
+        }
+    }
+}
 
 pub struct Steering {}
 
 impl Steering {
+    /*
+        centerlinePoint(const tTrackSeg* segment, double distance)
+            2 {
+        >>  3     const Vector2 start{(segment->vertex[TR_SL].x + segment->vertex[TR_SR].x) / 2.0,
+        >>  4         (segment->vertex[TR_SL].y + segment->vertex[TR_SR].y) / 2.0};
+            5     const double along = std::max(0.0, std::min(double(segment->length), distance));
+        >>  6     if (segment->type == TR_STR) {
+        >>  7         const Vector2 end{(segment->vertex[TR_EL].x + segment->vertex[TR_ER].x) / 2.0,
+        >>  8             (segment->vertex[TR_EL].y + segment->vertex[TR_ER].y) / 2.0};
+            9         return segment->length > 0.0 ? start + (end - start) * (along / segment->length) : start;
+           10     }
+           11     const Vector2 center{segment->center.x, segment->center.y};
+        >> 12     const double sign = segment->type == TR_LFT ? 1.0 : -1.0;
+           13     return segment->radius > 0.0 ? start.rotated(center, sign * along / segment->radius) : start;
+           14 }
+           15
+
+    7
+        6 bool
+    >>  5 targetAhead(const tTrkLocPos& position, double distance, int segmentCount, Vector2& target)
+        4 {
+    >>  3     const tTrackSeg* segment = position.seg;
+        2     if (!segment || !std::isfinite(distance) || distance < 0.0) {
+        1         return false;
+      61      }
+        1     double along = segmentProgress(position) + distance;
+        2     // One complete lap may finish in the starting segment: allow nseg + 1 visits.
+        3     for (int visited = 0; visited <= segmentCount && segment; ++visited) {
+        4         if (segment->length > 0.0 && along <= segment->length) {
+        5             target = centerlinePoint(segment, along);
+        6             return true;
+        7         }
+        8         along -= std::max(0.0, double(segment->length));
+        9         segment = segment->next;
+       10     }
+       11     return false;
+       12 }
+       13
+             */
+
+    fn target_ahead<'track>(
+        position: &impl TrkLocPos<'track>,
+        distance: Length64,
+        segment_count: usize,
+    ) -> Option<Length64Vector2> {
+        let mut next_segment = Some(position.seg());
+        let pos = position.into_segment_line_from_start();
+        if !distance.is_finite() || distance < Length64::ZERO {
+            return None;
+        }
+        let mut along = pos.distance_from_segment_start().to_64() + distance;
+        for _visited in 0..=segment_count {
+            let Some(segment) = next_segment else {
+                break;
+            };
+            if segment.length() > Length::ZERO && along <= segment.length().to_64() {
+                let targetpos = pos.new_on_centerline(segment, along.from_64());
+                todo!()
+            }
+            along -= segment.length().to_64();
+            next_segment = segment.next_trackseg();
+        }
+        return None;
+    }
+
     pub fn experimental_radius<'track>(
         segment: &impl TrackSegCorner<'track>,
         progress: Length64,
@@ -47,11 +128,4 @@ impl Steering {
             (segment.radius().to_64() + segment.width().to_64() / 2.0) / f64::sqrt(fraction);
         estimate.min(1.5 * segment.radius().to_64())
     }
-    /*
-     9     const double fraction = std::max(0.05, std::min(1.0, arc / (PI / 2.0)));
-    10     const double estimate = (segment->radius + segment->width / 2.0) / std::sqrt(fraction);
-    11     // An experiment, not a measured path radius. Limit its optimistic speed boost.
-    12     return std::min(1.5 * segment->radius, estimate);
-
-      */
 }

@@ -9,7 +9,7 @@ use torcs_sd_bindings::robot::RobotTypesTrack;
 use torcs_sd_bindings::robottools::{SegmentLineFromStart, TrkLocPosExt as _};
 use tutorial3::Speed as Speed3;
 
-use tutorial3::brake::{Braking, BrakingModel};
+use tutorial3::braking::{Braking, BrakingModel};
 use tutorial3::speed::AERO_CORNERS;
 use tutorial3::speed::BRAKE_MARGIN;
 use tutorial3::speed::BRAKE_USAGE;

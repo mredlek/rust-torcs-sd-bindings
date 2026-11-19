@@ -1,5 +1,5 @@
 use bumpalo::Bump;
-pub mod brake;
+pub mod braking;
 pub mod recovery;
 pub mod speed;
 use torcs_sd_bindings::c_api::car::Car;
