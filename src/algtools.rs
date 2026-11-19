@@ -223,6 +223,9 @@ impl LengthVector2 {
             view_angle: angle,
         }
     }
+    pub fn to_64(&self) -> Length64Vector2 {
+        Length64Vector2::from_meter(self.0.x as f64, self.0.y as f64)
+    }
 }
 impl LengthVector3 {
     pub fn from_meter(to_right: f32, forward: f32, up: f32) -> Self {

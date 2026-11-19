@@ -2,7 +2,12 @@ use std::{mem::MaybeUninit, sync::LazyLock};
 
 use torcs_sd_bindings::{
     algtools::Length64Vector2,
-    c_api::track::{SegmentCorner, TrackSeg, TrackSegCorner, TrackSegType, TrkLocPos},
+    c_api::{
+        car::CarWithPrivate,
+        track::{
+            SegmentCorner, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegType, TrkLocPos,
+        },
+    },
     prelude::*,
     robottools::{SegmentLineFromStart, TrkLocPosExt as _},
 };
@@ -74,26 +79,31 @@ impl Steering {
              */
 
     fn target_ahead<'track>(
-        position: &impl TrkLocPos<'track>,
+        car: &impl CarWithPrivate<'track>,
         distance: Length64,
         segment_count: usize,
     ) -> Option<Length64Vector2> {
-        let mut next_segment = Some(position.seg());
+        let position = car.trkpos();
+        let mut next_segment = [Some(position.seg()), Some(position.seg())];
         let pos = position.into_segment_line_from_start();
         if !distance.is_finite() || distance < Length64::ZERO {
             return None;
         }
         let mut along = pos.distance_from_segment_start().to_64() + distance;
         for _visited in 0..=segment_count {
-            let Some(segment) = next_segment else {
+            let [Some(segment), Some(segment2)] = next_segment else {
                 break;
             };
             if segment.length() > Length::ZERO && along <= segment.length().to_64() {
-                let targetpos = pos.new_on_centerline(segment, along.from_64());
-                todo!()
+                let target_local = pos.new_on_centerline(segment, along.from_64());
+                let target_global = target_local.track_local_to_global(TrackRelativeSide::ToMiddle);
+                let car_global = pos
+                    .track_local_to_global(TrackRelativeSide::ToMiddle)
+                    .with_rotation_angle(car.yaw());
+                return Some(target_global.localize(&car_global).to_64());
             }
-            along -= segment.length().to_64();
-            next_segment = segment.next_trackseg();
+            along -= segment2.length().to_64();
+            next_segment = [segment2.next_trackseg(), segment2.next_trackseg()];
         }
         return None;
     }

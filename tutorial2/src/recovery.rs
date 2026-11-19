@@ -13,7 +13,7 @@ use torcs_sd_bindings::{
     },
     prelude::*,
     robot::{RobotTypesRace, RobotTypesTrack},
-    robottools::{get_robottools, SegmentLineFromStart},
+    robottools::SegmentLineFromStart,
 };
 use uom::si::angle::degree;
 use uom::ConstZero;
@@ -76,7 +76,7 @@ impl BarrierClearance {
         println!("Carcorner");
         for corner_item in CarCorner::iter() {
             let corner_point = car.corner(corner_item).global_pos().xy();
-            if let Some(local) = get_robottools(_types).track_global_to_local(
+            if let Some(local) = SegmentLineFromStart::<'track, RT::Track>::track_global_to_local(
                 corner_point,
                 car.trkpos().seg(),
                 LocPosType::Track,
