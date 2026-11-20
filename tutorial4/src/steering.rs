@@ -1,11 +1,14 @@
 use std::{mem::MaybeUninit, sync::LazyLock};
 
+use strum::IntoEnumIterator as _;
 use torcs_sd_bindings::{
-    algtools::LengthVector2,
+    algtools::{AngleDirection, AngleExt, LengthVector2},
     c_api::{
-        car::CarWithPrivate,
+        car::{Car, CarCorner, CarInit, CarWithPrivate},
+        tgf::PosLocalGlobal as _,
         track::{
-            SegmentCorner, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegType, TrkLocPos,
+            HasTrack, SegmentCorner, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegType,
+            TrkLocPos,
         },
     },
     prelude::*,
@@ -100,12 +103,78 @@ impl Steering {
                 let car_global = pos
                     .track_local_to_global(TrackRelativeSide::ToMiddle)
                     .with_rotation_angle(car.yaw());
-                return Some(target_global.localize(&car_global).to_f::<f64>());
+                return Some(target_global.localize(&car_global).to_f());
             }
             along -= segment2.length().to_f::<f64>();
             next_segment = [segment2.next_trackseg(), segment2.next_trackseg()];
         }
         return None;
+    }
+
+    fn steer_toward<'track>(
+        car: &impl CarWithPrivate<'track>,
+        relative_target_vector: LengthVector2<f64>,
+    ) -> Ratio<f64> {
+        let angle = relative_target_vector
+            .angle(AngleDirection::Clockwise)
+            .norm_pi_pi();
+        Ratio::new::<ratio>(
+            (angle / car.init().steer_lock().to_f())
+                .get::<ratio>()
+                .clamp(-1.0f64, 1.0f64),
+        )
+    }
+
+    fn choose_steering<'track>(
+        car: &impl CarWithPrivate<'track>,
+        nsegs: usize,
+        track_length: Length<f64>,
+        consts: &Consts,
+    ) -> Ratio<f64> {
+        let requested = consts.lookahead_base
+            + consts.lookahaed_time * Velocity::ZERO.max(car.speed().x().to_f());
+        let lookahead = Length::ZERO
+            .max(requested)
+            .min(Length::ZERO.max(track_length / 2.0f64));
+        if USE_LOOKAHEAD {
+            if let Some(target) = Self::target_ahead(car, lookahead, nsegs) {
+                return Self::steer_toward(car, target);
+            }
+        }
+        let carpos = car.trkpos().into_segment_line_from_start();
+        let mut angle = (carpos.angle().to_f() - car.yaw().to_f()).norm_pi_pi();
+        angle -= Angle::from(
+            carpos.to_middle().to_f() / Length::new::<meter>(1.0f64).max(carpos.width().to_f()),
+        );
+        if car.init().steer_lock() > Angle::ZERO {
+            Ratio::new::<ratio>(
+                (angle / car.init().steer_lock().to_f())
+                    .get::<ratio>()
+                    .clamp(-1.0f64, 1.0f64),
+            )
+        } else {
+            Ratio::ZERO
+        }
+    }
+
+    fn road_clearance<'track, TCar: CarWithPrivate<'track>>(car: &TCar) -> Length<f64> {
+        let mut clearance = Length::new::<meter>(f64::INFINITY);
+        for corner in CarCorner::iter() {
+            let corner = car.corner(corner).global_pos().xy();
+            let Some(local_corner) =
+                SegmentLineFromStart::<<TCar as HasTrack<'track>>::Track>::track_global_to_local(
+                    corner,
+                    car.trkpos().seg(),
+                    torcs_sd_bindings::c_api::track::LocPosType::Main,
+                )
+            else {
+                continue;
+            };
+            clearance = clearance
+                .min(local_corner.to_left().to_f())
+                .min(local_corner.to_right().to_f());
+        }
+        clearance
     }
 
     pub fn experimental_radius<'track>(

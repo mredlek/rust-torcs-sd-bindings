@@ -26,6 +26,7 @@ impl NAlgebraPointExt2<Length> for Point2<Length> {
     }
 }*/
 
+#[macro_export]
 macro_rules! where_backingfield{
     {} => {};
     {
@@ -179,7 +180,7 @@ macro_rules! where_backingfield{
         $($rest:tt)*
     } =>
     {
-        $vis fn $fnname<$generic: BackingField$($impl)*>($($args)*) $(-> $res )?
+        $vis fn $fnname<$generic: BackingField  $($impl)*>($($args)*) $(-> $res )?
             where
                 uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
                 uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,

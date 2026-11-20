@@ -55,8 +55,13 @@ pub const QUARTER_TURN_ROTATION: nalgebra::Rotation2<f32> =
     nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX);
 pub const QUARTER_TURN_ROTATION64: nalgebra::Rotation2<f64> =
     nalgebra::Rotation2::from_matrix_unchecked(QUARTER_TURN_MATRIX64);*/
-pub const RATIO_ONE: Ratio<f32> = Ratio {
+pub const RATIO_ONE_32: Ratio<f32> = Ratio {
     dimension: PhantomData,
     units: PhantomData,
     value: 1.0f32,
+};
+pub const RATIO_ONE_64: Ratio<f64> = Ratio {
+    dimension: PhantomData,
+    units: PhantomData,
+    value: 1.0f64,
 };

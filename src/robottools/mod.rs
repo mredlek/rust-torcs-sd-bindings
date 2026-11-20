@@ -147,7 +147,7 @@ impl<'track, TTrack: Track<'track> + 'track> SegmentLineFromStart<'track, TTrack
     }
 
     pub fn width(&self) -> Length<f32> {
-        self.segment.start_width() * (RATIO_ONE - self.fraction)
+        self.segment.start_width() * (RATIO_ONE_32 - self.fraction)
             + self.segment.end_width() * self.fraction
     }
 
