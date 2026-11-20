@@ -1,5 +1,3 @@
-use std::f32::consts::{PI, TAU};
-use std::f64::consts::{PI as PI64, TAU as TAU64};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
 use std::ops::{Add, Range, Shl, ShlAssign};
@@ -7,7 +5,9 @@ use std::ops::{Add, Range, Shl, ShlAssign};
 use uom::si::angle::degree;
 use uom::si::Quantity;
 
-use crate::{c_api::track::TrackSegTypeDiscriminant, prelude::*};
+use crate::c_api::track::TrackSegTypeDiscriminant;
+use crate::prelude::*;
+use crate::BackingField;
 
 /*
 pub trait NAlgebraPointExt2<Uom> {
@@ -26,50 +26,238 @@ impl NAlgebraPointExt2<Length> for Point2<Length> {
     }
 }*/
 
-#[derive(Debug)]
-pub struct LengthPoint2(nalgebra::Point2<f32>);
-#[derive(Debug)]
-pub struct Length64Point2(nalgebra::Point2<f64>);
-#[derive(Debug)]
-pub struct LengthPoint3(nalgebra::Point3<f32>);
-#[derive(Debug)]
-pub struct Length64Point3(nalgebra::Point3<f64>);
-#[derive(Debug)]
-pub struct LengthVector2(nalgebra::Vector2<f32>);
-#[derive(Debug)]
-pub struct LengthVector3(nalgebra::Vector3<f32>);
-#[derive(Debug)]
-pub struct Length64Vector2(nalgebra::Vector2<f64>);
-#[derive(Debug)]
-pub struct Length64Vector3(nalgebra::Vector3<f64>);
-#[derive(Debug)]
-pub struct VelocityVector2(nalgebra::Vector2<f32>);
-#[derive(Debug)]
-pub struct VelocityVector3(nalgebra::Vector3<f32>);
-#[derive(Debug)]
-pub struct AccelerationVector3(nalgebra::Vector3<f32>);
-pub struct LengthGlobalIsometry2 {
-    offset: nalgebra::Point2<f32>,
-    view_angle: Angle,
+macro_rules! where_backingfield{
+    {} => {};
+    {
+        $(#[$($derive:tt)*])*
+        $vis:vis struct $def:ident<$generic:ident: BackingField>($($field:ty),*) $([where $($where:tt)*])?;
+        $($rest:tt)*
+    } =>
+    {
+        $(#[$($derive)*])*
+        $vis struct $def<$generic: BackingField>($($field),*)
+            where
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>
+                $($($where)*)?;
+        where_backingfield!($($rest)*);
+    };
+    {
+        $(#[$($derive:tt)*])*
+        $vis:vis struct $def:ident<$generic:ident: BackingField> $([where $($where:tt)*])? { $($inner:tt)* }
+        $($rest:tt)*
+    } =>
+    {
+        $(#[$($derive)*])*
+        $vis struct $def<$generic: BackingField>
+            where
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                $($($where)*)?
+        {
+            $($inner)*
+        }
+        where_backingfield!($($rest)*);
+    };
+    {
+        $(#[$($derive:tt)*])*
+        $vis:vis trait $def:ident<$($generic:ident: BackingField),* $(, [$generics:tt])?> $([where $($where:tt)*])?
+        {
+            $($inner:tt)*
+        }
+        $($rest:tt)*
+
+    } => {
+        $(#[$($derive)*])*
+        $vis trait $def<$($generic: BackingField),* $(, $generics)?>
+            where
+                $(
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                )*
+        $($($where)*)?
+{
+    $($inner)*
+        where_backingfield!($($rest)*);
 }
-pub struct LengthLocalIsometry2 {
-    offset: nalgebra::Vector2<f32>,
-    view_angle: Angle,
-}
-pub struct Length64GlobalIsometry2 {
-    offset: nalgebra::Point2<f64>,
-    view_angle: Angle64,
-}
-pub struct Length64LocalIsometry2 {
-    offset: nalgebra::Vector2<f64>,
-    view_angle: Angle64,
+    };
+    {
+        impl<$($generic:ident: BackingField),*$(, [$($impl:tt)*])?> [$traitty:ty] for $implty:ty
+            $([where $($where:tt)*])?
+        {
+            $($inner:tt)*
+        }
+        $($rest:tt)*
+    } => {
+        impl<$($generic: BackingField),*$(, $($impl)*)?> $traitty for $implty
+            where
+                $(
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                )*
+                $($($where)*)?
+        {
+            $($inner)*
+        }
+        where_backingfield!($($rest)*);
+
+    };
+    {
+        impl<$generic:ident: BackingField$(, [$($impl:tt)*])*> $implty:ty
+            $([where $($where:tt)*])?
+        {
+            $($inner:tt)*
+        }
+        $($rest:tt)*
+    } => {
+        impl<$generic: BackingField$(, $($impl)*)*> $implty
+            where
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                $($($where)*)?
+        {
+            $($inner)*
+        }
+        where_backingfield!($($rest)*);
+    };
+    {
+        $vis:vis fn $fnname:ident<$generic:ident: BackingField$(, [$($impl:tt)*])*>($($args:tt)*) $(-> $res:ty )?
+            $([where $($where:tt)*])?
+        {
+            $($inner:tt)*
+        }
+        $($rest:tt)*
+    } =>
+    {
+        $vis fn $fnname<$generic: BackingField$($impl)*>($($args)*) $(-> $res )?
+            where
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                $($($where)*)?
+        {
+            $($inner)*
+        }
+        where_backingfield!($($rest)*);
+    };
+    {
+        $vis:vis fn $fnname:ident<$generic:ident: BackingField$(, [$($impl:tt)*])*>($($args:tt)*) $(-> $res:ty )?
+            $([where $($where:tt)*])?;
+        $($rest:tt)*
+    } =>
+    {
+        $vis fn $fnname<$generic: BackingField$($impl)*>($($args)*) $(-> $res )?
+            where
+                uom::si::length::meter: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::radian: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::angle::degree: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::mass::kilogram: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::time::second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::velocity::meter_per_second: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::acceleration::meter_per_second_squared:
+                    uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::electric_current::ampere: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::amount_of_substance::mole: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::luminous_intensity::candela: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                uom::si::thermodynamic_temperature::kelvin: uom::Conversion<$generic, T = <$generic as uom::Conversion<$generic>>::T>,
+                $($($where)*)?
+            ;
+        where_backingfield!($($rest)*);
+    };
 }
 
-impl LengthPoint2 {
-    pub fn from_meter(x: f32, y: f32) -> Self {
+where_backingfield! {
+#[derive(Debug)]
+pub struct LengthPoint2<V: BackingField>(nalgebra::Point2<V>);
+#[derive(Debug)]
+pub struct LengthPoint3<V: BackingField>(nalgebra::Point3<V>);
+#[derive(Debug)]
+pub struct LengthVector2<V: BackingField>(nalgebra::Vector2<V>);
+#[derive(Debug)]
+pub struct LengthVector3<V: BackingField>(nalgebra::Vector3<V>);
+#[derive(Debug)]
+pub struct VelocityVector2<V: BackingField>(nalgebra::Vector2<V>);
+#[derive(Debug)]
+pub struct VelocityVector3<V: BackingField>(nalgebra::Vector3<V>);
+#[derive(Debug)]
+pub struct AccelerationVector3<V: BackingField>(nalgebra::Vector3<V>);
+pub struct LengthGlobalIsometry2<V: BackingField> {
+    offset: nalgebra::Point2<V>,
+    view_angle: Angle<V>,
+}
+pub struct LengthLocalIsometry2<V: BackingField>
+{
+    offset: nalgebra::Vector2<V>,
+    view_angle: Angle<V>,
+}
+
+}
+where_backingfield! {
+impl<V: BackingField> LengthPoint2<V>
+{
+    pub fn from_meter(x: V, y: V) -> Self {
         Self(NAlgPoint2::new(x, y))
     }
-    pub fn from_length(x: Length, y: Length) -> Self {
+    pub fn from_length(x: Length<V>, y: Length<V>) -> Self {
         Self(NAlgPoint2::new(x.value, y.value))
     }
 
@@ -77,335 +265,268 @@ impl LengthPoint2 {
         LengthPoint2(NAlgPoint2::origin())
     }
 
-    pub fn x(&self) -> Length {
-        Length::new::<meter>(self.0.x)
+    pub fn x(&self) -> Length<V> {
+        Length::<V>::new::<meter>(self.0.x)
     }
-    pub fn y(&self) -> Length {
+    pub fn y(&self) -> Length<V> {
         Length::new::<meter>(self.0.y)
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgPoint2<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint2<V> {
         self.0
     }
 
-    pub fn with_rotation_angle(&self, angle: Angle) -> LengthGlobalIsometry2 {
+    pub fn with_rotation_angle(&self, angle: Angle<V>) -> LengthGlobalIsometry2<V> {
         LengthGlobalIsometry2 {
             offset: self.0,
             view_angle: angle,
         }
     }
 
-    pub fn midpoint(this: &LengthPoint2, other: &LengthPoint2) -> LengthPoint2 {
+    pub fn midpoint(this: &LengthPoint2<V>, other: &LengthPoint2<V>) -> LengthPoint2<V> {
         LengthPoint2(NAlgPoint2::new(
-            f32::midpoint(this.0.x, other.0.x),
-            f32::midpoint(this.0.y, other.0.y),
+            V::midpoint(this.0.x, other.0.x),
+            V::midpoint(this.0.y, other.0.y),
         ))
     }
 
-    pub fn vector_from_origin(&self) -> LengthVector2 {
+    pub fn vector_from_origin(&self) -> LengthVector2<V> {
         LengthVector2(self.0 - NAlgPoint2::origin())
     }
-    pub fn localize(&self, relative_to: &LengthGlobalIsometry2) -> LengthVector2 {
+    pub fn localize(&self, relative_to: &LengthGlobalIsometry2<V>) -> LengthVector2<V> {
         let rotation = Rotation2::new(-relative_to.view_angle.value);
-        LengthVector2(rotation.transform_vector(&(self.0 - relative_to.offset)))
+        LengthVector2::<V>(rotation.transform_vector(&(self.0 - relative_to.offset)))
     }
 }
-
-impl Length64Point2 {
-    pub fn from_meter(x: f64, y: f64) -> Self {
-        Self(NAlgPoint2::new(x, y))
-    }
-    pub fn from_length(x: Length64, y: Length64) -> Self {
-        Self(NAlgPoint2::new(x.value, y.value))
-    }
-
-    pub fn x(&self) -> Length64 {
-        Length64::new::<meter>(self.0.x)
-    }
-    pub fn y(&self) -> Length64 {
-        Length64::new::<meter>(self.0.y)
-    }
-    pub fn to_raw_nalgebra(&self) -> NAlgPoint2<f64> {
-        self.0
-    }
-}
-impl LengthPoint3 {
-    pub fn from_meter(x: f32, y: f32, z: f32) -> Self {
+impl<V: BackingField> LengthPoint3<V>
+{
+    pub fn from_meter(x: V, y: V, z: V) -> Self {
         Self(NAlgPoint3::new(x, y, z))
     }
-    pub fn from_length(x: Length, y: Length, z: Length) -> Self {
+    pub fn from_length(x: Length<V>, y: Length<V>, z: Length<V>) -> Self {
         Self(NAlgPoint3::new(x.value, y.value, z.value))
     }
-    pub fn midpoint(this: &LengthPoint3, other: &LengthPoint3) -> LengthPoint3 {
+    pub fn midpoint(this: &LengthPoint3<V>, other: &LengthPoint3<V>) -> LengthPoint3<V> {
         LengthPoint3(NAlgPoint3::new(
-            f32::midpoint(this.0.x, other.0.x),
-            f32::midpoint(this.0.y, other.0.y),
-            f32::midpoint(this.0.z, other.0.z),
+            V::midpoint(this.0.x, other.0.x),
+            V::midpoint(this.0.y, other.0.y),
+            V::midpoint(this.0.z, other.0.z),
         ))
     }
 
-    pub fn x(&self) -> Length {
+    pub fn x(&self) -> Length<V> {
         Length::new::<meter>(self.0.x)
     }
-    pub fn y(&self) -> Length {
+    pub fn y(&self) -> Length<V> {
         Length::new::<meter>(self.0.y)
     }
-    pub fn z(&self) -> Length {
+    pub fn z(&self) -> Length<V> {
         Length::new::<meter>(self.0.z)
     }
-    pub fn xy(&self) -> LengthPoint2 {
+    pub fn xy(&self) -> LengthPoint2<V> {
         LengthPoint2(self.0.xy())
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgPoint3<V> {
         self.0
     }
 }
 
-impl Length64Point3 {
-    pub fn from_meter(x: f64, y: f64, z: f64) -> Self {
-        Self(NAlgPoint3::new(x, y, z))
-    }
-    pub fn from_length(x: Length64, y: Length64, z: Length64) -> Self {
-        Self(NAlgPoint3::new(x.value, y.value, z.value))
-    }
-
-    pub fn x(&self) -> Length64 {
-        Length64::new::<meter>(self.0.x)
-    }
-    pub fn y(&self) -> Length64 {
-        Length64::new::<meter>(self.0.y)
-    }
-    pub fn z(&self) -> Length64 {
-        Length64::new::<meter>(self.0.z)
-    }
-    pub fn xy(&self) -> Length64Point2 {
-        Length64Point2(self.0.xy())
-    }
-    pub fn to_raw_nalgebra(&self) -> NAlgPoint3<f64> {
-        self.0
-    }
-}
-impl LengthVector2 {
-    pub fn from_meter(forward: f32, to_left: f32) -> Self {
+impl<V: BackingField> LengthVector2<V>
+{
+    pub fn from_meter(forward: V, to_left: V) -> Self {
         Self(NAlgVector2::new(forward, to_left))
     }
-    pub fn from_length(forward: Length, to_left: Length) -> Self {
+    pub fn from_length(forward: Length<V>, to_left: Length<V>) -> Self {
         Self(NAlgVector2::new(forward.value, to_left.value))
     }
 
-    pub fn left(&self) -> Length {
+    pub fn left(&self) -> Length<V> {
         Length::new::<meter>(self.0.y)
     }
-    pub fn forward(&self) -> Length {
+    pub fn forward(&self) -> Length<V> {
         Length::new::<meter>(self.0.x)
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector2<V> {
         self.0
     }
 
-    pub fn angle(&self, direction: AngleDirection) -> Angle {
+    pub fn angle(&self, direction: AngleDirection) -> Angle<V> {
         Angle::new::<radian>(
             (self.0.y.atan2(self.0.x)
                 * match direction {
-                    AngleDirection::Clockwise => -1.0f32,
-                    AngleDirection::AntiClockwise => 1.0f32,
+                    AngleDirection::Clockwise => -V::one(),
+                    AngleDirection::AntiClockwise => V::one(),
                 })
-            .rem_euclid(TAU),
+            .rem_euclid(V::TAU),
         )
     }
 
-    pub fn norm(&self) -> Length {
+    pub fn norm(&self) -> Length<V> {
         Length::new::<meter>(self.0.norm())
     }
 
-    pub fn with_rotation_angle(&self, angle: Angle) -> LengthLocalIsometry2 {
+    pub fn with_rotation_angle(&self, angle: Angle<V>) -> LengthLocalIsometry2<V> {
         LengthLocalIsometry2 {
             offset: self.0,
             view_angle: angle,
         }
     }
-    pub fn to_64(&self) -> Length64Vector2 {
-        Length64Vector2::from_meter(self.0.x as f64, self.0.y as f64)
-    }
-}
-impl LengthVector3 {
-    pub fn from_meter(to_right: f32, forward: f32, up: f32) -> Self {
-        Self(NAlgVector3::new(to_right, forward, up))
-    }
-    pub fn from_length(to_right: Length, forward: Length, up: Length) -> Self {
-        Self(NAlgVector3::new(to_right.value, forward.value, up.value))
-    }
-
-    pub fn left(&self) -> Length {
-        Length::new::<meter>(self.0.y)
-    }
-    pub fn forward(&self) -> Length {
-        Length::new::<meter>(self.0.x)
-    }
-    pub fn up(&self) -> Length {
-        Length::new::<meter>(self.0.z)
-    }
-    pub fn forward_left(&self) -> LengthVector2 {
-        LengthVector2(self.0.xy())
-    }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
-        self.0
-    }
-}
-impl Length64Vector2 {
-    pub fn from_meter(forward: f64, to_left: f64) -> Self {
-        Self(NAlgVector2::new(forward, to_left))
-    }
-    pub fn from_length(forward: Length64, to_left: Length64) -> Self {
-        Self(NAlgVector2::new(forward.value, to_left.value))
-    }
-
-    pub fn left(&self) -> Length64 {
-        Length64::new::<meter>(self.0.y)
-    }
-    pub fn forward(&self) -> Length64 {
-        Length64::new::<meter>(self.0.x)
-    }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector2<f64> {
-        self.0
-    }
-
-    pub fn angle(&self, direction: AngleDirection) -> Angle64 {
-        Angle64::new::<radian>(
-            (self.0.y.atan2(self.0.x)
-                * match direction {
-                    AngleDirection::Clockwise => -1.0f64,
-                    AngleDirection::AntiClockwise => 1.0f64,
-                })
-            .rem_euclid(std::f64::consts::TAU),
-        )
-    }
-
-    pub fn norm(&self) -> Length64 {
-        Length64::new::<meter>(self.0.norm())
-    }
-
-    pub fn with_rotation_angle(&self, angle: Angle64) -> Length64LocalIsometry2 {
-        Length64LocalIsometry2 {
-            offset: self.0,
-            view_angle: angle,
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> LengthVector2<W>
+            [where W: From<V>]
+        {
+            LengthVector2(self.0.map(<W as From<V>>::from))
         }
     }
 }
-impl Length64Vector3 {
-    pub fn from_meter(to_right: f64, forward: f64, up: f64) -> Self {
+impl<V: BackingField> LengthVector3<V>
+{
+    pub fn from_meter(to_right: V, forward: V, up: V) -> Self {
         Self(NAlgVector3::new(to_right, forward, up))
     }
-    pub fn from_length(to_right: Length64, forward: Length64, up: Length64) -> Self {
+    pub fn from_length(to_right: Length<V>, forward: Length<V>, up: Length<V>) -> Self {
         Self(NAlgVector3::new(to_right.value, forward.value, up.value))
     }
 
-    pub fn left(&self) -> Length64 {
-        Length64::new::<meter>(self.0.y)
+    pub fn left(&self) -> Length<V> {
+        Length::new::<meter>(self.0.y)
     }
-    pub fn forward(&self) -> Length64 {
-        Length64::new::<meter>(self.0.x)
+    pub fn forward(&self) -> Length<V> {
+        Length::new::<meter>(self.0.x)
     }
-    pub fn up(&self) -> Length64 {
-        Length64::new::<meter>(self.0.z)
+    pub fn up(&self) -> Length<V> {
+        Length::new::<meter>(self.0.z)
     }
-    pub fn forward_left(&self) -> Length64Vector2 {
-        Length64Vector2(self.0.xy())
+    pub fn forward_left(&self) -> LengthVector2<V> {
+        LengthVector2(self.0.xy())
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f64> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<V> {
         self.0
     }
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> LengthVector3<W>
+            [where W: From<V>]
+        {
+            LengthVector3(self.0.map(<W as From<V>>::from))
+        }
+    }
 }
-impl VelocityVector2 {
-    pub fn from_meter_per_second(x: f32, y: f32) -> Self {
+impl<V: BackingField> VelocityVector2<V>
+{
+    pub fn from_meter_per_second(x: V, y: V) -> Self {
         Self(nalgebra::Vector2::new(x, y))
     }
-    pub fn from_velocity(x: Velocity, y: Velocity) -> Self {
+    pub fn from_velocity(x: Velocity<V>, y: Velocity<V>) -> Self {
         Self(nalgebra::Vector2::new(x.value, y.value))
     }
 
-    pub fn x(&self) -> Velocity {
+    pub fn x(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.x)
     }
-    pub fn y(&self) -> Velocity {
+    pub fn y(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.y)
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector2<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector2<V> {
         self.0
     }
-    pub fn speed(&self) -> Velocity {
+    pub fn speed(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.norm())
     }
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> VelocityVector2<W>
+            [where W: From<V>]
+        {
+            VelocityVector2(self.0.map(<W as From<V>>::from))
+        }
+    }
 }
-impl VelocityVector3 {
-    pub fn from_meter_per_second(x: f32, y: f32, z: f32) -> Self {
+impl<V: BackingField> VelocityVector3<V>
+{
+    pub fn from_meter_per_second(x: V, y: V, z: V) -> Self {
         Self(nalgebra::Vector3::new(x, y, z))
     }
-    pub fn from_velocity(x: Velocity, y: Velocity, z: Velocity) -> Self {
+    pub fn from_velocity(x: Velocity<V>, y: Velocity<V>, z: Velocity<V>) -> Self {
         Self(nalgebra::Vector3::new(x.value, y.value, z.value))
     }
 
-    pub fn x(&self) -> Velocity {
+    pub fn x(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.x)
     }
-    pub fn y(&self) -> Velocity {
+    pub fn y(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.y)
     }
-    pub fn xy(&self) -> VelocityVector2 {
+    pub fn xy(&self) -> VelocityVector2<V> {
         VelocityVector2(self.0.xy())
     }
-    pub fn z(&self) -> Velocity {
+    pub fn z(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<V> {
         self.0
     }
-    pub fn speed(&self) -> Velocity {
+    pub fn speed(&self) -> Velocity<V> {
         Velocity::new::<meter_per_second>(self.0.norm())
     }
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> VelocityVector3<W>
+            [where W: From<V>]
+        {
+            VelocityVector3(self.0.map(<W as From<V>>::from))
+        }
+    }
 }
-impl AccelerationVector3 {
-    pub fn from_meter_per_second_squared(x: f32, y: f32, z: f32) -> Self {
+impl<V: BackingField> AccelerationVector3<V>
+{
+    pub fn from_meter_per_second_squared(x: V, y: V, z: V) -> Self {
         Self(nalgebra::Vector3::new(x, y, z))
     }
-    pub fn from_acceleration(x: Acceleration, y: Acceleration, z: Acceleration) -> Self {
+    pub fn from_acceleration(x: Acceleration<V>, y: Acceleration<V>, z: Acceleration<V>) -> Self {
         Self(nalgebra::Vector3::new(x.value, y.value, z.value))
     }
 
-    pub fn x(&self) -> Acceleration {
+    pub fn x(&self) -> Acceleration<V> {
         Acceleration::new::<meter_per_second_squared>(self.0.x)
     }
-    pub fn y(&self) -> Acceleration {
+    pub fn y(&self) -> Acceleration<V> {
         Acceleration::new::<meter_per_second_squared>(self.0.y)
     }
-    pub fn z(&self) -> Acceleration {
+    pub fn z(&self) -> Acceleration<V> {
         Acceleration::new::<meter_per_second_squared>(self.0.z)
     }
-    pub fn to_raw_nalgebra(&self) -> NAlgVector3<f32> {
+    pub fn to_raw_nalgebra(&self) -> NAlgVector3<V> {
         self.0
     }
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> AccelerationVector3<W>
+            [where W: From<V>]
+        {
+            AccelerationVector3(self.0.map(<W as From<V>>::from))
+        }
+    }
 }
-
-impl Add<LengthVector2> for LengthPoint2 {
+impl<V: BackingField> [Add<LengthVector2<V>>] for LengthPoint2<V>
+{
     type Output = Self;
 
-    fn add(self, rhs: LengthVector2) -> Self::Output {
+    fn add(self, rhs: LengthVector2<V>) -> Self::Output {
         LengthPoint2(self.0 + rhs.0)
     }
 }
-impl Add<LengthVector3> for LengthPoint3 {
+impl<V: BackingField> [Add<LengthVector3<V>>] for LengthPoint3<V>
+{
     type Output = Self;
 
-    fn add(self, rhs: LengthVector3) -> Self::Output {
+    fn add(self, rhs: LengthVector3<V>) -> Self::Output {
         Self(self.0 + rhs.0)
     }
 }
 
-impl LengthGlobalIsometry2 {
-    pub fn to_point(&self) -> LengthPoint2 {
+impl<V: BackingField> LengthGlobalIsometry2<V>
+{
+    pub fn to_point(&self) -> LengthPoint2<V> {
         LengthPoint2(self.offset)
     }
 
-    pub fn localize(&self, relative_to: &LengthGlobalIsometry2) -> LengthLocalIsometry2 {
+    pub fn localize(&self, relative_to: &LengthGlobalIsometry2<V>) -> LengthLocalIsometry2<V> {
         let rotation = Rotation2::new(-relative_to.view_angle.value);
         LengthLocalIsometry2 {
             offset: rotation.transform_vector(&(self.offset - relative_to.offset)),
@@ -413,19 +534,6 @@ impl LengthGlobalIsometry2 {
         }
     }
 }
-
-impl Length64GlobalIsometry2 {
-    pub fn to_point(&self) -> Length64Point2 {
-        Length64Point2(self.offset)
-    }
-
-    pub fn localize(&self, relative_to: &Length64GlobalIsometry2) -> Length64LocalIsometry2 {
-        let rotation = Rotation2_64::new(-relative_to.view_angle.value);
-        Length64LocalIsometry2 {
-            offset: rotation.transform_vector(&(self.offset - relative_to.offset)),
-            view_angle: self.view_angle - relative_to.view_angle,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -451,25 +559,39 @@ impl TryFrom<TrackSegTypeDiscriminant> for AngleDirection {
     }
 }
 
-impl LengthLocalIsometry2 {
-    pub fn to_vector(&self) -> LengthVector2 {
+where_backingfield! {
+impl<V: BackingField> LengthLocalIsometry2<V>
+{
+    pub fn to_vector(&self) -> LengthVector2<V> {
         LengthVector2(self.offset)
     }
 
-    pub fn norm(&self) -> Length {
+    pub fn norm(&self) -> Length<V> {
         Length::new::<meter>(self.offset.norm())
     }
 
-    pub fn angle(&self, direction: AngleDirection) -> Angle {
-        Angle::new::<radian>(f32::atan2(
+    pub fn angle(&self, direction: AngleDirection) -> Angle<V> {
+        Angle::new::<radian>(V::atan2(
             self.offset.y
                 * match direction {
-                    AngleDirection::Clockwise => 1.0f32,
-                    AngleDirection::AntiClockwise => -1.0f32,
+                    AngleDirection::Clockwise => V::one(),
+                    AngleDirection::AntiClockwise => -V::one(),
                 },
             self.offset.x,
         ))
     }
+    /*
+    where_backingfield! {
+        pub fn to_f<W: BackingField>(&self) -> LengthLocalIsometry2<W>
+            [where W: From<V>]
+        {
+            LengthLocalIsometry2 {
+                offset: self.offset.map(<W as From<V>>::from)),
+                view_angle: Angle::to_f<W>()
+
+            }
+        }
+    }*/
 
     /*
     pub fn globalise(&self, global_start: &LengthIsometry2) -> LengthIsometry2 {
@@ -481,38 +603,8 @@ impl LengthLocalIsometry2 {
         }
     }*/
 }
-impl Length64LocalIsometry2 {
-    pub fn to_vector(&self) -> Length64Vector2 {
-        Length64Vector2(self.offset)
-    }
-
-    pub fn norm(&self) -> Length64 {
-        Length64::new::<meter>(self.offset.norm())
-    }
-
-    pub fn angle(&self, direction: AngleDirection) -> Angle64 {
-        Angle64::new::<radian>(f64::atan2(
-            self.offset.y
-                * match direction {
-                    AngleDirection::Clockwise => 1.0f64,
-                    AngleDirection::AntiClockwise => -1.0f64,
-                },
-            self.offset.x,
-        ))
-    }
-
-    /*
-    pub fn globalise(&self, global_start: &LengthIsometry2) -> LengthIsometry2 {
-        let rotation = Rotation2::new(global_start.view_angle.value);
-        let rotated = rotation.transform_vector(&self.offset);
-        LengthIsometry2 {
-            offset: self.offset + rotated,
-            view_angle: self.view_angle + global_start.view_angle,
-        }
-    }*/
 }
-
-pub type SpringRate = Quantity<
+pub type SpringRate<V: BackingField> = Quantity<
     uom::si::ISQ<
         uom::typenum::Z0,
         uom::typenum::P1,
@@ -522,38 +614,22 @@ pub type SpringRate = Quantity<
         uom::typenum::Z0,
         uom::typenum::Z0,
     >,
-    uom::si::SI<f32>,
-    f32,
+    uom::si::SI<V>,
+    V,
 >;
-pub type SpringRate64 = Quantity<
-    uom::si::ISQ<
-        uom::typenum::Z0,
-        uom::typenum::P1,
-        uom::typenum::N2,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-    >,
-    uom::si::SI<f64>,
-    f64,
->;
-
-pub type SpringRatePerTime = Quantity<
-    uom::si::ISQ<
-        uom::typenum::Z0,
-        uom::typenum::P1,
-        uom::typenum::N3,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-        uom::typenum::Z0,
-    >,
-    uom::si::SI<f32>,
-    f32,
->;
-
-pub type SpringRatePerTime64 = Quantity<
+/*where
+uom::si::length::meter: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::angle::radian: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::angle::degree: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::mass::kilogram: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::time::second: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::velocity::meter_per_second: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::acceleration::meter_per_second_squared:
+    uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::electric_current::ampere: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::amount_of_substance::mole: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::luminous_intensity::candela: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>;*/
+pub type SpringRatePerTime<V: BackingField> = Quantity<
     uom::si::ISQ<
         uom::typenum::Z0,
         uom::typenum::P1,
@@ -563,14 +639,28 @@ pub type SpringRatePerTime64 = Quantity<
         uom::typenum::Z0,
         uom::typenum::Z0,
     >,
-    uom::si::SI<f64>,
-    f64,
+    uom::si::SI<V>,
+    V,
 >;
+/*where
+uom::si::length::meter: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::angle::radian: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::angle::degree: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::mass::kilogram: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::time::second: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::velocity::meter_per_second: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::acceleration::meter_per_second_squared:
+    uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::electric_current::ampere: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::amount_of_substance::mole: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>,
+uom::si::luminous_intensity::candela: uom::Conversion<V, T = <V as uom::Conversion<V>>::T>;*/
 
-impl Shl<LengthVector2> for LengthGlobalIsometry2 {
+where_backingfield! {
+impl<V: BackingField> [Shl<LengthVector2<V>>] for LengthGlobalIsometry2<V>
+{
     type Output = Self;
 
-    fn shl(self, rhs: LengthVector2) -> Self::Output {
+    fn shl(self, rhs: LengthVector2<V>) -> Self::Output {
         LengthGlobalIsometry2 {
             offset: self.offset
                 + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
@@ -578,30 +668,34 @@ impl Shl<LengthVector2> for LengthGlobalIsometry2 {
         }
     }
 }
-impl Shl<Angle> for LengthGlobalIsometry2 {
+impl<V: BackingField> [Shl<Angle<V>>] for LengthGlobalIsometry2<V>
+{
     type Output = Self;
 
-    fn shl(self, rhs: Angle) -> Self::Output {
+    fn shl(self, rhs: Angle<V>) -> Self::Output {
         LengthGlobalIsometry2 {
             offset: self.offset,
             view_angle: self.view_angle + rhs,
         }
     }
 }
-impl ShlAssign<LengthVector2> for LengthGlobalIsometry2 {
-    fn shl_assign(&mut self, rhs: LengthVector2) {
+impl<V: BackingField> [ShlAssign<LengthVector2<V>>] for LengthGlobalIsometry2<V>
+{
+    fn shl_assign(&mut self, rhs: LengthVector2<V>) {
         self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
     }
 }
-impl ShlAssign<Angle> for LengthGlobalIsometry2 {
-    fn shl_assign(&mut self, rhs: Angle) {
+impl<V: BackingField> [ShlAssign<Angle<V>>] for LengthGlobalIsometry2<V>
+{
+    fn shl_assign(&mut self, rhs: Angle<V>) {
         self.view_angle += rhs;
     }
 }
-impl Shl<LengthVector2> for LengthLocalIsometry2 {
+impl<V: BackingField> [Shl<LengthVector2<V>>] for LengthLocalIsometry2<V>
+{
     type Output = Self;
 
-    fn shl(self, rhs: LengthVector2) -> Self::Output {
+    fn shl(self, rhs: LengthVector2<V>) -> Self::Output {
         LengthLocalIsometry2 {
             offset: self.offset
                 + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
@@ -609,159 +703,64 @@ impl Shl<LengthVector2> for LengthLocalIsometry2 {
         }
     }
 }
-impl Shl<LengthLocalIsometry2> for LengthLocalIsometry2 {
+impl<V: BackingField> [Shl<LengthLocalIsometry2<V>>] for LengthLocalIsometry2<V>
+{
     type Output = Self;
 
-    fn shl(self, rhs: LengthLocalIsometry2) -> Self::Output {
+    fn shl(self, rhs: LengthLocalIsometry2<V>) -> Self::Output {
         self << rhs.to_vector() << rhs.view_angle
     }
 }
-impl Shl<Angle> for LengthLocalIsometry2 {
+impl<V: BackingField> [Shl<Angle<V>>] for LengthLocalIsometry2<V> {
     type Output = Self;
 
-    fn shl(self, rhs: Angle) -> Self::Output {
+    fn shl(self, rhs: Angle<V>) -> Self::Output {
         LengthLocalIsometry2 {
             offset: self.offset,
             view_angle: self.view_angle + rhs,
         }
     }
 }
-impl ShlAssign<LengthVector2> for LengthLocalIsometry2 {
-    fn shl_assign(&mut self, rhs: LengthVector2) {
+impl<V: BackingField> [ShlAssign<LengthVector2<V>>] for LengthLocalIsometry2<V>
+{
+    fn shl_assign(&mut self, rhs: LengthVector2<V>) {
         self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
     }
 }
-impl ShlAssign<LengthLocalIsometry2> for LengthLocalIsometry2 {
-    fn shl_assign(&mut self, rhs: LengthLocalIsometry2) {
+impl<V: BackingField> [ShlAssign<LengthLocalIsometry2<V>>] for LengthLocalIsometry2<V>
+{
+    fn shl_assign(&mut self, rhs: LengthLocalIsometry2<V>) {
         *self <<= rhs.to_vector();
         *self <<= rhs.view_angle;
     }
 }
-impl ShlAssign<Angle> for LengthLocalIsometry2 {
-    fn shl_assign(&mut self, rhs: Angle) {
+impl<V: BackingField> [ShlAssign<Angle<V>>] for LengthLocalIsometry2<V>
+{
+    fn shl_assign(&mut self, rhs: Angle<V>) {
         self.view_angle += rhs;
     }
 }
 
-impl Shl<Length64Vector2> for Length64GlobalIsometry2 {
-    type Output = Self;
-
-    fn shl(self, rhs: Length64Vector2) -> Self::Output {
-        Length64GlobalIsometry2 {
-            offset: self.offset
-                + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
-            view_angle: self.view_angle,
-        }
-    }
-}
-impl Shl<Angle64> for Length64GlobalIsometry2 {
-    type Output = Self;
-
-    fn shl(self, rhs: Angle64) -> Self::Output {
-        Length64GlobalIsometry2 {
-            offset: self.offset,
-            view_angle: self.view_angle + rhs,
-        }
-    }
-}
-impl ShlAssign<Length64Vector2> for Length64GlobalIsometry2 {
-    fn shl_assign(&mut self, rhs: Length64Vector2) {
-        self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
-    }
-}
-impl ShlAssign<Angle64> for Length64GlobalIsometry2 {
-    fn shl_assign(&mut self, rhs: Angle64) {
-        self.view_angle += rhs;
-    }
-}
-impl Shl<Length64Vector2> for Length64LocalIsometry2 {
-    type Output = Self;
-
-    fn shl(self, rhs: Length64Vector2) -> Self::Output {
-        Length64LocalIsometry2 {
-            offset: self.offset
-                + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
-            view_angle: self.view_angle,
-        }
-    }
-}
-impl Shl<Length64LocalIsometry2> for Length64LocalIsometry2 {
-    type Output = Self;
-
-    fn shl(self, rhs: Length64LocalIsometry2) -> Self::Output {
-        self << rhs.to_vector() << rhs.view_angle
-    }
-}
-impl Shl<Angle64> for Length64LocalIsometry2 {
-    type Output = Self;
-
-    fn shl(self, rhs: Angle64) -> Self::Output {
-        Length64LocalIsometry2 {
-            offset: self.offset,
-            view_angle: self.view_angle + rhs,
-        }
-    }
-}
-impl ShlAssign<Length64Vector2> for Length64LocalIsometry2 {
-    fn shl_assign(&mut self, rhs: Length64Vector2) {
-        self.offset += nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0);
-    }
-}
-impl ShlAssign<Length64LocalIsometry2> for Length64LocalIsometry2 {
-    fn shl_assign(&mut self, rhs: Length64LocalIsometry2) {
-        *self <<= rhs.to_vector();
-        *self <<= rhs.view_angle;
-    }
-}
-impl ShlAssign<Angle64> for Length64LocalIsometry2 {
-    fn shl_assign(&mut self, rhs: Angle64) {
-        self.view_angle += rhs;
-    }
-}
-
-pub trait AngleExt: Sized {
-    fn norm_pi_pi(self) -> Self;
-    fn midpoint(&self, other: Self) -> Self;
-    fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self;
-}
-
-impl AngleExt for Angle64 {
+impl<V: BackingField> [AngleExt] for Angle<V>
+{
     fn norm_pi_pi(self) -> Self {
-        Angle64::new::<radian>((self.get::<radian>() + PI64).rem_euclid(TAU64) - PI64)
+        Angle::<V>::new::<radian>(V::rem_euclid(self.get::<radian>() + V::PI, V::TAU) - V::PI)
     }
 
     fn midpoint(&self, other: Self) -> Self {
-        (*self + other) / 2.064
+        (*self + other) / (V::one() + V::one())
     }
 
     fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self {
         let midpoint = best_range.start.midpoint(best_range.end);
-        let min_angle = midpoint - -Angle64::new::<radian>(PI64);
-        Angle64::new::<radian>((*self + min_angle).get::<radian>().rem_euclid(TAU64)) - min_angle
+        let min_angle = midpoint - Angle::<V>::new::<radian>(-V::PI);
+        Angle::<V>::new::<radian>((*self + min_angle).get::<radian>().rem_euclid(V::TAU))
+            - min_angle
     }
 }
 
-impl AngleExt for Angle {
-    fn norm_pi_pi(self) -> Self {
-        Angle::new::<radian>((self.get::<radian>() + PI).rem_euclid(TAU) - PI)
-    }
-
-    fn midpoint(&self, other: Self) -> Self {
-        (*self + other) / 2.0f32
-    }
-
-    fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self {
-        let midpoint = best_range.start.midpoint(best_range.end);
-        let min_angle = midpoint - -Angle::new::<radian>(PI);
-        Angle::new::<radian>(
-            (*self + min_angle)
-                .get::<radian>()
-                .rem_euclid(std::f32::consts::TAU),
-        ) - min_angle
-    }
-}
-
-impl Debug for LengthLocalIsometry2 {
+impl<V: BackingField> [Debug] for LengthLocalIsometry2<V>
+{
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LengthLocalIsometry2")
             .field("offset", &self.offset)
@@ -770,7 +769,8 @@ impl Debug for LengthLocalIsometry2 {
     }
 }
 
-impl Debug for LengthGlobalIsometry2 {
+impl<V: BackingField> [Debug] for LengthGlobalIsometry2<V>
+{
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LengthGlobalIsometry2")
             .field("offset", &self.offset)
@@ -778,42 +778,66 @@ impl Debug for LengthGlobalIsometry2 {
             .finish()
     }
 }
-
-pub trait QuantityTo64Ext<D>
-where
-    D: uom::si::Dimension + ?Sized,
-{
-    fn to_64(self) -> Quantity<D, uom::si::SI<f64>, f64>;
-}
-pub trait QuantityFrom64Ext<D>
-where
-    D: uom::si::Dimension + ?Sized,
-{
-    fn from_64(self) -> Quantity<D, uom::si::SI<f32>, f32>;
 }
 
-impl<D> QuantityTo64Ext<D> for Quantity<D, uom::si::SI<f32>, f32>
-where
-    D: uom::si::Dimension + ?Sized,
-{
-    fn to_64(self) -> Quantity<D, uom::si::SI<f64>, f64> {
-        Quantity {
-            dimension: PhantomData,
-            units: PhantomData,
-            value: self.value as f64,
-        }
+pub trait AngleExt: Sized {
+    fn norm_pi_pi(self) -> Self;
+    fn midpoint(&self, other: Self) -> Self;
+    fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self;
+}
+
+pub trait FloatToFloat<Target> {
+    fn cast(self) -> Target;
+}
+
+impl FloatToFloat<f64> for f64 {
+    fn cast(self) -> f64 {
+        self
     }
 }
 
-impl<D> QuantityFrom64Ext<D> for Quantity<D, uom::si::SI<f64>, f64>
-where
-    D: uom::si::Dimension + ?Sized,
+impl FloatToFloat<f64> for f32 {
+    fn cast(self) -> f64 {
+        self as f64
+    }
+}
+
+impl FloatToFloat<f32> for f64 {
+    fn cast(self) -> f32 {
+        self as f32
+    }
+}
+
+impl FloatToFloat<f32> for f32 {
+    fn cast(self) -> f32 {
+        self as f32
+    }
+}
+
+where_backingfield! {
+pub trait QuantityTofExt<V: BackingField, [D]>
+[where
+    D: uom::si::Dimension + ?Sized,]
 {
-    fn from_64(self) -> Quantity<D, uom::si::SI<f32>, f32> {
+    where_backingfield!{
+    fn to_f<W: BackingField>(self) -> Quantity<D, uom::si::SI<W>, W> [ where V: FloatToFloat<W> ];
+    }
+}
+}
+
+where_backingfield! {
+impl<V: BackingField, [D]> [QuantityTofExt<V, D>] for Quantity<D, uom::si::SI<V>, V>
+    [where
+    D: uom::si::Dimension + ?Sized]
+{
+    where_backingfield! {
+    fn to_f<W: BackingField>(self) -> Quantity<D, uom::si::SI<W>, W> [ where V: FloatToFloat<W> ] {
         Quantity {
             dimension: PhantomData,
             units: PhantomData,
-            value: self.value as f32,
+            value: <V as FloatToFloat<W>>::cast(self.value),
         }
     }
+    }
+}
 }

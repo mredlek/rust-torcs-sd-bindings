@@ -185,7 +185,7 @@ pub trait Car<'track>: HasTrack<'track> {
     fn race<'this>(&'this self) -> CallScope<'this, impl CarRaceInfo<'track>>;
     fn init<'this>(&'this self) -> CallScope<'this, impl CarInit<'track>>;
     fn index(&self) -> i32;
-    fn location_world(&self) -> Length64Point2;
+    fn location_world(&self) -> LengthPoint2<f64>;
     fn name(&self) -> &'track CStr;
     fn teamname(&self) -> &'track CStr;
     fn carname(&self) -> &'track CStr;
@@ -194,35 +194,35 @@ pub trait Car<'track>: HasTrack<'track> {
     fn race_rank(&self) -> i32;
     fn driver_type(&self) -> DriverType;
     fn skill_level(&self) -> i32;
-    fn best_lap_time(&self) -> Time64;
+    fn best_lap_time(&self) -> Time<f64>;
     fn commit_best_lap_time(&self) -> bool;
-    fn delta_best_lap_time(&self) -> Time64;
-    fn cur_lap_time(&self) -> Time64;
-    fn last_lap_time(&self) -> Time64;
-    fn cur_time(&self) -> Time64;
-    fn top_speed(&self) -> Velocity;
-    fn current_min_speed_for_lap(&self) -> Velocity;
+    fn delta_best_lap_time(&self) -> Time<f64>;
+    fn cur_lap_time(&self) -> Time<f64>;
+    fn last_lap_time(&self) -> Time<f64>;
+    fn cur_time(&self) -> Time<f64>;
+    fn top_speed(&self) -> Velocity<f32>;
+    fn current_min_speed_for_lap(&self) -> Velocity<f32>;
     fn laps(&self) -> i32;
     fn nb_pit_stops(&self) -> i32;
     fn remaining_laps(&self) -> i32;
     fn pos(&self) -> i32;
-    fn time_behind_leader(&self) -> Time64;
+    fn time_behind_leader(&self) -> Time<f64>;
     fn laps_behind_leader(&self) -> i32;
-    fn time_behind_prev(&self) -> Time64;
-    fn time_before_next(&self) -> Time64;
-    fn dist_raced(&self) -> Length;
-    fn dist_from_start_line(&self) -> Length;
-    fn scheduled_event_time(&self) -> Time64;
-    fn penalty_time(&self) -> Time;
+    fn time_behind_prev(&self) -> Time<f64>;
+    fn time_before_next(&self) -> Time<f64>;
+    fn dist_raced(&self) -> Length<f32>;
+    fn dist_from_start_line(&self) -> Length<f32>;
+    fn scheduled_event_time(&self) -> Time<f64>;
+    fn penalty_time(&self) -> Time<f32>;
 
-    fn position_dyn(&self) -> LengthPoint3;
-    fn roll(&self) -> Angle;
-    fn pitch(&self) -> Angle;
-    fn yaw(&self) -> Angle;
-    fn yaw_rate(&self) -> Angle;
-    fn speed(&self) -> VelocityVector3;
-    fn accel(&self) -> AccelerationVector3;
-    fn speed_global(&self) -> VelocityVector3;
+    fn position_dyn(&self) -> LengthPoint3<f32>;
+    fn roll(&self) -> Angle<f32>;
+    fn pitch(&self) -> Angle<f32>;
+    fn yaw(&self) -> Angle<f32>;
+    fn yaw_rate(&self) -> Angle<f32>;
+    fn speed(&self) -> VelocityVector3<f32>;
+    fn accel(&self) -> AccelerationVector3<f32>;
+    fn speed_global(&self) -> VelocityVector3<f32>;
 
     //private
 
@@ -253,17 +253,17 @@ pub trait CarInit<'track> {
     fn skill_level(&self) -> i32;
     /**< Driver's skill level (0=rookie -> 3=pro) */
     //tdble	iconColor[3];		/**< Car color in leaders board */
-    fn dimension(&self) -> LengthPoint3;
+    fn dimension(&self) -> LengthPoint3<f32>;
     /**< Car's mesures */
-    fn drv_pos(&self) -> LengthPoint3;
+    fn drv_pos(&self) -> LengthPoint3<f32>;
     /**< Driver's position */
-    fn bonnet_pos(&self) -> LengthPoint3;
+    fn bonnet_pos(&self) -> LengthPoint3<f32>;
     /**< Bonnet's position */
-    fn tank(&self) -> Volume;
+    fn tank(&self) -> Volume<f32>;
     /**< Fuel tank capa */
-    fn steer_lock(&self) -> Angle;
+    fn steer_lock(&self) -> Angle<f32>;
     /**< Steer lock angle */
-    fn stat_gc(&self) -> LengthPoint3; /* Static pos of GC (should be the origin of car axis) */
+    fn stat_gc(&self) -> LengthPoint3<f32>; /* Static pos of GC (should be the origin of car axis) */
     fn wheels(&self) -> [impl CarWheelSpec; 4];
     fn wheel(&self, corner: CarCorner) -> impl CarWheelSpec;
     //tWheelSpec	wheel[4];		/* Wheels specifications */
@@ -285,12 +285,12 @@ pub trait CarPrivate<'track> {
     ) -> impl CarWheelState<'track, tracktype!(Self::Car ;; SegmentUnknown)>; // <<Car as Car<'track>>::Track as Track<'track>>::SegmentUnknown>;
     fn corner(&self, corner: CarCorner) -> impl Posd;
     fn gear(&self) -> i32;
-    fn fuel(&self) -> Volume;
-    fn engine_rpm(&self) -> AngularVelocity;
-    fn engine_rpm_redline(&self) -> AngularVelocity;
-    fn engine_rpm_max(&self) -> AngularVelocity;
-    fn engine_rpm_max_tq(&self) -> Torque;
-    fn engine_rpm_max_power(&self) -> Power;
+    fn fuel(&self) -> Volume<f32>;
+    fn engine_rpm(&self) -> AngularVelocity<f32>;
+    fn engine_rpm_redline(&self) -> AngularVelocity<f32>;
+    fn engine_rpm_max(&self) -> AngularVelocity<f32>;
+    fn engine_rpm_max_tq(&self) -> Torque<f32>;
+    fn engine_rpm_max_power(&self) -> Power<f32>;
     fn gear_ratio(&self) -> &[f32];
     fn gear_nb(&self) -> usize;
     fn gear_offset(&self) -> usize;
@@ -299,12 +299,12 @@ pub trait CarPrivate<'track> {
     fn collision(&self) -> i32;
     fn sim_collision(&self) -> i32;
     fn smoke(&self) -> f32;
-    fn normal(&self) -> AccelerationVector3;
-    fn collpos(&self) -> VelocityVector3;
+    fn normal(&self) -> AccelerationVector3<f32>;
+    fn collpos(&self) -> VelocityVector3<f32>;
     fn dammage(&self) -> i32;
     fn debug(&self) -> i32;
     fn collision_state(&self);
-    fn local_pressure(&self) -> Pressure;
+    fn local_pressure(&self) -> Pressure<f32>;
     fn rep_cmd_max_clicks(&self) -> i32;
     fn brake_repartition_cmd(&self) -> i32;
     fn other_surface_contribution(&self, corner: CarCorner) -> f32;
@@ -313,52 +313,52 @@ pub trait CarPrivate<'track> {
 }
 
 pub trait CarRaceInfo<'track> {
-    fn best_lap_time(&self) -> Time64;
+    fn best_lap_time(&self) -> Time<f64>;
     fn commit_best_lap_time(&self) -> bool;
-    fn delta_best_lap_time(&self) -> Time64;
-    fn cur_lap_time(&self) -> Time64;
-    fn last_lap_time(&self) -> Time64;
-    fn cur_time(&self) -> Time64;
-    fn top_speed(&self) -> Velocity;
-    fn current_min_speed_for_lap(&self) -> Velocity;
+    fn delta_best_lap_time(&self) -> Time<f64>;
+    fn cur_lap_time(&self) -> Time<f64>;
+    fn last_lap_time(&self) -> Time<f64>;
+    fn cur_time(&self) -> Time<f64>;
+    fn top_speed(&self) -> Velocity<f32>;
+    fn current_min_speed_for_lap(&self) -> Velocity<f32>;
     fn laps(&self) -> i32;
     fn nb_pit_stops(&self) -> i32;
     fn remaining_laps(&self) -> i32;
     fn pos(&self) -> i32;
-    fn time_behind_leader(&self) -> Time64;
+    fn time_behind_leader(&self) -> Time<f64>;
     fn laps_behind_leader(&self) -> i32;
-    fn time_behind_prex(&self) -> Time64;
-    fn time_before_next(&self) -> Time64;
-    fn dist_raced(&self) -> Length;
-    fn dist_from_start_line(&self) -> Length;
-    fn scheduled_event_time(&self) -> Time64;
+    fn time_behind_prex(&self) -> Time<f64>;
+    fn time_before_next(&self) -> Time<f64>;
+    fn dist_raced(&self) -> Length<f32>;
+    fn dist_from_start_line(&self) -> Length<f32>;
+    fn scheduled_event_time(&self) -> Time<f64>;
     fn pit(&self); //-> impl TrackOwnPit;
     fn event(&self) -> i32;
     fn penalties(&self) -> impl Iterator<Item = impl CarPenalty>;
-    fn penalty_time(&self) -> Time;
+    fn penalty_time(&self) -> Time<f32>;
 }
 
 pub trait CarWheelSpec {
-    fn rim_radius(&self) -> Length;
-    fn tire_height(&self) -> Length;
-    fn tire_width(&self) -> Length;
-    fn brake_disk_radius(&self) -> Length;
-    fn wheel_radius(&self) -> Length;
-    fn ideal_temperature(&self) -> Temperature;
+    fn rim_radius(&self) -> Length<f32>;
+    fn tire_height(&self) -> Length<f32>;
+    fn tire_width(&self) -> Length<f32>;
+    fn brake_disk_radius(&self) -> Length<f32>;
+    fn wheel_radius(&self) -> Length<f32>;
+    fn ideal_temperature(&self) -> Temperature<f32>;
 }
 
 pub trait CarWheelState<'track, Segment: TrackSeg<'track>> {
     fn rel_pos(&self) -> impl Posd;
-    fn spin_vel(&self) -> AngularVelocity;
-    fn brake_temp(&self) -> Ratio;
+    fn spin_vel(&self) -> AngularVelocity<f32>;
+    fn brake_temp(&self) -> Ratio<f32>;
     fn state(&self) -> (); //TODO
     fn seg(&self) -> Segment;
     fn roll_res(&self) -> f32;
     fn slip_side(&self) -> f32;
     fn slip_accel(&self) -> f32;
-    fn fxyz(&self) -> LengthPoint3;
-    fn current_pressure(&self) -> Pressure;
-    fn current_temperature(&self) -> Temperature;
+    fn fxyz(&self) -> LengthPoint3<f32>;
+    fn current_pressure(&self) -> Pressure<f32>;
+    fn current_temperature(&self) -> Temperature<f32>;
     fn current_wear(&self) -> f32;
     fn current_graining(&self) -> f32;
 }
@@ -384,8 +384,8 @@ impl<'track> Car<'track> for CCar<'track> {
         unsafe { *self.0 }.index
     }
 
-    fn location_world(&self) -> Length64Point2 {
-        Length64Point2::from_meter(unsafe { *self.0 }.posX, unsafe { *self.0 }.posY)
+    fn location_world(&self) -> LengthPoint2<f64> {
+        LengthPoint2::from_meter(unsafe { *self.0 }.posX, unsafe { *self.0 }.posY)
     }
 
     fn name(&self) -> &'track CStr {
@@ -428,35 +428,35 @@ impl<'track> Car<'track> for CCar<'track> {
         unsafe { *self.0 }.info.skillLevel
     }
 
-    fn best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.bestLapTime)
+    fn best_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.bestLapTime)
     }
 
     fn commit_best_lap_time(&self) -> bool {
         unsafe { *self.0 }.race.commitBestLapTime
     }
 
-    fn delta_best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.deltaBestLapTime)
+    fn delta_best_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.deltaBestLapTime)
     }
 
-    fn cur_lap_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.curLapTime)
+    fn cur_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.curLapTime)
     }
 
-    fn last_lap_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.lastLapTime)
+    fn last_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.lastLapTime)
     }
 
-    fn cur_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.curTime)
+    fn cur_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.curTime)
     }
 
-    fn top_speed(&self) -> Velocity {
+    fn top_speed(&self) -> Velocity<f32> {
         Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.topSpeed)
     }
 
-    fn current_min_speed_for_lap(&self) -> Velocity {
+    fn current_min_speed_for_lap(&self) -> Velocity<f32> {
         Velocity::new::<meter_per_second>(unsafe { *self.0 }.race.currentMinSpeedForLap)
     }
 
@@ -476,59 +476,59 @@ impl<'track> Car<'track> for CCar<'track> {
         unsafe { *self.0 }.race.pos
     }
 
-    fn time_behind_leader(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindLeader)
+    fn time_behind_leader(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.timeBehindLeader)
     }
 
     fn laps_behind_leader(&self) -> i32 {
         unsafe { *self.0 }.race.lapsBehindLeader
     }
 
-    fn time_behind_prev(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBehindPrev)
+    fn time_behind_prev(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.timeBehindPrev)
     }
 
-    fn time_before_next(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.timeBeforeNext)
+    fn time_before_next(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.timeBeforeNext)
     }
 
-    fn dist_raced(&self) -> Length {
+    fn dist_raced(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.race.distRaced)
     }
 
-    fn dist_from_start_line(&self) -> Length {
+    fn dist_from_start_line(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.race.distFromStartLine)
     }
 
-    fn scheduled_event_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.race.scheduledEventTime)
+    fn scheduled_event_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.race.scheduledEventTime)
     }
 
-    fn penalty_time(&self) -> Time {
+    fn penalty_time(&self) -> Time<f32> {
         Time::new::<second>(unsafe { *self.0 }.race.penaltyTime)
     }
-    fn position_dyn(&self) -> LengthPoint3 {
+    fn position_dyn(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.pub_.DynGC.point()
     }
-    fn roll(&self) -> Angle {
+    fn roll(&self) -> Angle<f32> {
         unsafe { *self.0 }.pub_.DynGC.euler_angle().roll()
     }
-    fn pitch(&self) -> Angle {
+    fn pitch(&self) -> Angle<f32> {
         unsafe { *self.0 }.pub_.DynGC.euler_angle().pitch()
     }
-    fn yaw(&self) -> Angle {
+    fn yaw(&self) -> Angle<f32> {
         unsafe { *self.0 }.pub_.DynGC.euler_angle().yaw()
     }
-    fn yaw_rate(&self) -> Angle {
+    fn yaw_rate(&self) -> Angle<f32> {
         unsafe { *self.0 }.pub_.DynGC.velocity_euler_angle().yaw()
     }
-    fn speed(&self) -> VelocityVector3 {
+    fn speed(&self) -> VelocityVector3<f32> {
         unsafe { *self.0 }.pub_.DynGC.velocity()
     }
-    fn accel(&self) -> AccelerationVector3 {
+    fn accel(&self) -> AccelerationVector3<f32> {
         unsafe { *self.0 }.pub_.DynGC.acceleration()
     }
-    fn speed_global(&self) -> VelocityVector3 {
+    fn speed_global(&self) -> VelocityVector3<f32> {
         unsafe { *self.0 }.pub_.DynGCg.velocity()
     }
     fn corner(&self, corner: CarCorner) -> impl PosLocalGlobal {
@@ -582,27 +582,27 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
         self.ccar_priv_().gear
     }
 
-    fn fuel(&self) -> Volume {
+    fn fuel(&self) -> Volume<f32> {
         Volume::new::<liter>(self.ccar_priv_().fuel)
     }
 
-    fn engine_rpm(&self) -> AngularVelocity {
+    fn engine_rpm(&self) -> AngularVelocity<f32> {
         AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpm)
     }
 
-    fn engine_rpm_redline(&self) -> AngularVelocity {
+    fn engine_rpm_redline(&self) -> AngularVelocity<f32> {
         AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpmRedLine)
     }
 
-    fn engine_rpm_max(&self) -> AngularVelocity {
+    fn engine_rpm_max(&self) -> AngularVelocity<f32> {
         AngularVelocity::new::<radian_per_second>(self.ccar_priv_().enginerpmMax)
     }
 
-    fn engine_rpm_max_tq(&self) -> Torque {
+    fn engine_rpm_max_tq(&self) -> Torque<f32> {
         Torque::new::<newton_meter>(self.ccar_priv_().enginerpmMaxTq)
     }
 
-    fn engine_rpm_max_power(&self) -> Power {
+    fn engine_rpm_max_power(&self) -> Power<f32> {
         Power::new::<watt>(self.ccar_priv_().enginerpmMaxPw)
     }
 
@@ -638,11 +638,11 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
         self.ccar_priv_().smoke
     }
 
-    fn normal(&self) -> AccelerationVector3 {
+    fn normal(&self) -> AccelerationVector3<f32> {
         todo!()
     }
 
-    fn collpos(&self) -> VelocityVector3 {
+    fn collpos(&self) -> VelocityVector3<f32> {
         todo!()
     }
 
@@ -658,7 +658,7 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
         todo!()
     }
 
-    fn local_pressure(&self) -> Pressure {
+    fn local_pressure(&self) -> Pressure<f32> {
         todo!()
     }
 
@@ -685,35 +685,35 @@ impl<'track> CarPrivate<'track> for CCar<'track> {
 }
 
 impl<'track> CarRaceInfo<'track> for CCar<'track> {
-    fn best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().bestLapTime)
+    fn best_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().bestLapTime)
     }
 
     fn commit_best_lap_time(&self) -> bool {
         self.ccar_race().commitBestLapTime
     }
 
-    fn delta_best_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().bestLapTime)
+    fn delta_best_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().bestLapTime)
     }
 
-    fn cur_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().curLapTime)
+    fn cur_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().curLapTime)
     }
 
-    fn last_lap_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().bestLapTime)
+    fn last_lap_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().bestLapTime)
     }
 
-    fn cur_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().curTime)
+    fn cur_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().curTime)
     }
 
-    fn top_speed(&self) -> Velocity {
+    fn top_speed(&self) -> Velocity<f32> {
         Velocity::new::<meter_per_second>(self.ccar_race().topSpeed)
     }
 
-    fn current_min_speed_for_lap(&self) -> Velocity {
+    fn current_min_speed_for_lap(&self) -> Velocity<f32> {
         Velocity::new::<meter_per_second>(self.ccar_race().currentMinSpeedForLap)
     }
 
@@ -733,32 +733,32 @@ impl<'track> CarRaceInfo<'track> for CCar<'track> {
         self.ccar_race().pos
     }
 
-    fn time_behind_leader(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().timeBehindLeader)
+    fn time_behind_leader(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().timeBehindLeader)
     }
 
     fn laps_behind_leader(&self) -> i32 {
         self.ccar_race().lapsBehindLeader
     }
 
-    fn time_behind_prex(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().timeBehindPrev)
+    fn time_behind_prex(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().timeBehindPrev)
     }
 
-    fn time_before_next(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().timeBeforeNext)
+    fn time_before_next(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().timeBeforeNext)
     }
 
-    fn dist_raced(&self) -> Length {
+    fn dist_raced(&self) -> Length<f32> {
         Length::new::<meter>(self.ccar_race().distRaced)
     }
 
-    fn dist_from_start_line(&self) -> Length {
+    fn dist_from_start_line(&self) -> Length<f32> {
         Length::new::<meter>(self.ccar_race().distFromStartLine)
     }
 
-    fn scheduled_event_time(&self) -> Time64 {
-        Time64::new::<second>(self.ccar_race().scheduledEventTime)
+    fn scheduled_event_time(&self) -> Time<f64> {
+        Time::new::<second>(self.ccar_race().scheduledEventTime)
     }
 
     fn pit(&self) {
@@ -774,7 +774,7 @@ impl<'track> CarRaceInfo<'track> for CCar<'track> {
             .map(|pl| CCarPenalty(pl))
     }
 
-    fn penalty_time(&self) -> Time {
+    fn penalty_time(&self) -> Time<f32> {
         Time::new::<second>(self.ccar_race().penaltyTime)
     }
 }
@@ -824,27 +824,27 @@ impl<'track> CarInit<'track> for CCar<'track> {
         unsafe { *self.0 }.info.skillLevel
     }
 
-    fn dimension(&self) -> LengthPoint3 {
+    fn dimension(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.info.dimension.point()
     }
 
-    fn drv_pos(&self) -> LengthPoint3 {
+    fn drv_pos(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.info.drvPos.point()
     }
 
-    fn bonnet_pos(&self) -> LengthPoint3 {
+    fn bonnet_pos(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.info.bonnetPos.point()
     }
 
-    fn tank(&self) -> Volume {
+    fn tank(&self) -> Volume<f32> {
         Volume::new::<liter>(unsafe { *self.0 }.info.tank)
     }
 
-    fn steer_lock(&self) -> Angle {
+    fn steer_lock(&self) -> Angle<f32> {
         Angle::new::<radian>(unsafe { *self.0 }.info.steerLock)
     }
 
-    fn stat_gc(&self) -> LengthPoint3 {
+    fn stat_gc(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.info.statGC.point()
     }
 
@@ -868,27 +868,27 @@ impl CarPenalty for CCarPenalty {
 }
 
 impl CarWheelSpec for crate::ffi::tWheelSpec {
-    fn rim_radius(&self) -> Length {
+    fn rim_radius(&self) -> Length<f32> {
         Length::new::<meter>(self.rimRadius)
     }
 
-    fn tire_height(&self) -> Length {
+    fn tire_height(&self) -> Length<f32> {
         Length::new::<meter>(self.tireHeight)
     }
 
-    fn tire_width(&self) -> Length {
+    fn tire_width(&self) -> Length<f32> {
         Length::new::<meter>(self.tireWidth)
     }
 
-    fn brake_disk_radius(&self) -> Length {
+    fn brake_disk_radius(&self) -> Length<f32> {
         Length::new::<meter>(self.brakeDiskRadius)
     }
 
-    fn wheel_radius(&self) -> Length {
+    fn wheel_radius(&self) -> Length<f32> {
         Length::new::<meter>(self.wheelRadius)
     }
 
-    fn ideal_temperature(&self) -> Temperature {
+    fn ideal_temperature(&self) -> Temperature<f32> {
         Temperature::new::<kelvin>(self.idealTemperature)
     }
 }
@@ -898,10 +898,10 @@ impl<'track> CarWheelState<'track, CTrackSeg<'track>> for crate::ffi::tWheelStat
         self.relPos
     }
     #[doc = "< spin velocity rad/s"]
-    fn spin_vel(&self) -> AngularVelocity {
+    fn spin_vel(&self) -> AngularVelocity<f32> {
         AngularVelocity::new::<radian_per_second>(self.spinVel)
     }
-    fn brake_temp(&self) -> Ratio {
+    fn brake_temp(&self) -> Ratio<f32> {
         Ratio::new::<ratio>(self.brakeTemp)
     }
     fn state(&self) -> () {
@@ -919,13 +919,13 @@ impl<'track> CarWheelState<'track, CTrackSeg<'track>> for crate::ffi::tWheelStat
     fn slip_accel(&self) -> f32 {
         self.slipAccel
     }
-    fn fxyz(&self) -> LengthPoint3 {
+    fn fxyz(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.Fx, self.Fy, self.Fz)
     }
-    fn current_pressure(&self) -> Pressure {
+    fn current_pressure(&self) -> Pressure<f32> {
         Pressure::new::<pascal>(self.currentPressure)
     }
-    fn current_temperature(&self) -> Temperature {
+    fn current_temperature(&self) -> Temperature<f32> {
         Temperature::new::<kelvin>(self.currentTemperature)
     }
     fn current_wear(&self) -> f32 {

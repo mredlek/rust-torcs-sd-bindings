@@ -1,5 +1,4 @@
 use bumpalo::Bump;
-mod geometry;
 mod speed;
 mod steering;
 use torcs_sd_bindings::c_api::car::Car;

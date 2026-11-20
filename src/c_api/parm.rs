@@ -232,13 +232,13 @@ impl TorcsUnit for uom::si::f32::Area{
     const TORCS_NAME: &'static CStr = c"m2";
 }
 
-impl TorcsUnit for crate::algtools::SpringRate {
+impl TorcsUnit for crate::algtools::SpringRate<f32> {
     fn from_unit(val: Self) -> f32 { (val * Length::new::<uom::si::length::meter>(1.0f32)).get::<uom::si::force::newton>() }
     fn to_unit(val: f32) -> Self { Force::new::<newton>(val) / Length::new::<meter>(1.0f32) }
     const TORCS_NAME: &'static CStr = c"N/m";
 }
 
-impl TorcsUnit for crate::algtools::SpringRatePerTime {
+impl TorcsUnit for crate::algtools::SpringRatePerTime<f32> {
     fn from_unit(val: Self) -> f32 { (val * Length::new::<uom::si::length::meter>(1.0f32) * Time::new::<uom::si::time::second>(1.0f32)).get::<uom::si::force::newton>() }
     fn to_unit(val: f32) -> Self { Force::new::<newton>(val) / Length::new::<meter>(1.0f32) / Time::new::<second>(1.0f32) }
     const TORCS_NAME: &'static CStr = c"N/m/s";
@@ -707,10 +707,10 @@ xmlfile!(root(XmlCarModel,
                         xpos: number(c"xpos"),
                         inertia: number(uom::si::f32::MomentOfInertia, c"inertia"),
                         roll_center_height: number(uom::si::f32::Length, c"roll center height"),
-                        spring: number(crate::algtools::SpringRate, c"spring"),
+                        spring: number(crate::algtools::SpringRate<f32>, c"spring"),
                         suspension_course: number(uom::si::f32::Length, c"suspension course"),
-                        slow_bump: number(crate::algtools::SpringRatePerTime, c"slow bump"),
-                        slow_rebound: number(crate::algtools::SpringRatePerTime, c"slow rebound")
+                        slow_bump: number(crate::algtools::SpringRatePerTime<f32>, c"slow bump"),
+                        slow_rebound: number(crate::algtools::SpringRatePerTime<f32>, c"slow rebound")
                 }),
         differential: section_enum(XmlCarModelDifferential, XmlCarModelCarEnd<{XmlCarModelCarEndConst::DIFFERENTIAL}>, {
                 _type: string(c"type"),
@@ -740,10 +740,10 @@ xmlfile!(root(XmlCarModel,
 			zpos: number(uom::si::f32::Length, c"zpos")
 		}),
         anti_roll_bar: section_enum(XmlCarModelAntiRollBar, XmlCarModelCarEnd<{XmlCarModelCarEndConst::ANTIROLLBAR}>, {
-                spring: number(crate::algtools::SpringRate, c"spring")
+                spring: number(crate::algtools::SpringRate<f32>, c"spring")
         }),
         suspension: section_enum(XmlCarModelSuspension, XmlCarModelCarCorner<{XmlCarModelCarCornerConst::SUSPENSION}>, {
-			spring: number(crate::algtools::SpringRate, c"spring"),
+			spring: number(crate::algtools::SpringRate<f32>, c"spring"),
 			suspension_course: number(uom::si::f32::Length, c"suspension course"),
 			bellcrank: number(c"bellcrank"),
 			packers: number(uom::si::f32::Length, c"packers")

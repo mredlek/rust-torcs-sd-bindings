@@ -8,62 +8,62 @@ struct CPosd<'this>(&'this crate::ffi::tPosd);
 #[derive(getset::CopyGetters)]
 pub struct EulerAngle {
     #[getset(get_copy = "pub")]
-    roll: Angle,
+    roll: Angle<f32>,
     #[getset(get_copy = "pub")]
-    pitch: Angle,
+    pitch: Angle<f32>,
     #[getset(get_copy = "pub")]
-    yaw: Angle,
+    yaw: Angle<f32>,
 }
 
 pub trait Posd {
     fn xyz(&self) -> (f32, f32, f32);
-    fn point(&self) -> LengthPoint3;
+    fn point(&self) -> LengthPoint3<f32>;
     fn euler_angle(&self) -> (f32, f32, f32);
-    fn rotation(&self) -> Rotation3;
+    fn rotation(&self) -> Rotation3<f32>;
 }
 
 pub trait PosLocalGlobal {
-    fn local_pos(&self) -> LengthVector3;
-    fn global_pos(&self) -> LengthPoint3;
+    fn local_pos(&self) -> LengthVector3<f32>;
+    fn global_pos(&self) -> LengthPoint3<f32>;
 }
 
 pub trait DynPt {
-    fn point(&self) -> LengthPoint3;
+    fn point(&self) -> LengthPoint3<f32>;
     fn euler_angle(&self) -> EulerAngle;
-    fn rotation(&self) -> Rotation3 {
+    fn rotation(&self) -> Rotation3<f32> {
         self.euler_angle().into()
     }
-    fn velocity(&self) -> VelocityVector3;
+    fn velocity(&self) -> VelocityVector3<f32>;
     fn velocity_euler_angle(&self) -> EulerAngle;
-    fn velocity_rotation(&self) -> Rotation3 {
+    fn velocity_rotation(&self) -> Rotation3<f32> {
         self.velocity_euler_angle().into()
     }
-    fn acceleration(&self) -> AccelerationVector3;
+    fn acceleration(&self) -> AccelerationVector3<f32>;
     fn acceleration_euler_angle(&self) -> EulerAngle;
-    fn acceleration_rotation(&self) -> Rotation3 {
+    fn acceleration_rotation(&self) -> Rotation3<f32> {
         self.acceleration_euler_angle().into()
     }
 }
 
 pub trait Pt3D {
-    fn point(&self) -> LengthPoint3;
+    fn point(&self) -> LengthPoint3<f32>;
 }
 pub trait Pt3D64 {
-    fn point(&self) -> Length64Point3;
+    fn point(&self) -> LengthPoint3<f64>;
 }
 
 impl<'this> Posd for CPosd<'this> {
     fn xyz(&self) -> (f32, f32, f32) {
         (self.0.x, self.0.y, self.0.z)
     }
-    fn point(&self) -> LengthPoint3 {
+    fn point(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.0.x, self.0.y, self.0.z)
     }
 
     fn euler_angle(&self) -> (f32, f32, f32) {
         (self.0.ax, self.0.ay, self.0.az)
     }
-    fn rotation(&self) -> Rotation3 {
+    fn rotation(&self) -> Rotation3<f32> {
         Rotation3::from_euler_angles(self.0.ax, self.0.ay, self.0.az)
     }
 }
@@ -73,7 +73,7 @@ impl Posd for crate::ffi::tPosd {
         (self.x, self.y, self.z)
     }
 
-    fn point(&self) -> LengthPoint3 {
+    fn point(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.x, self.y, self.z)
     }
 
@@ -81,47 +81,47 @@ impl Posd for crate::ffi::tPosd {
         (self.ax, self.ay, self.az)
     }
 
-    fn rotation(&self) -> Rotation3 {
+    fn rotation(&self) -> Rotation3<f32> {
         Rotation3::from_euler_angles(self.ax, self.ay, self.az)
     }
 }
 
 impl PosLocalGlobal for crate::ffi::tPosd {
-    fn local_pos(&self) -> LengthVector3 {
+    fn local_pos(&self) -> LengthVector3<f32> {
         LengthVector3::from_meter(self.x, self.y, self.z)
     }
 
-    fn global_pos(&self) -> LengthPoint3 {
+    fn global_pos(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.ax, self.ay, self.az)
     }
 }
 
 impl<'this> PosLocalGlobal for CPosd<'this> {
-    fn local_pos(&self) -> LengthVector3 {
+    fn local_pos(&self) -> LengthVector3<f32> {
         self.0.local_pos()
     }
 
-    fn global_pos(&self) -> LengthPoint3 {
+    fn global_pos(&self) -> LengthPoint3<f32> {
         self.0.global_pos()
     }
 }
 
 impl DynPt for crate::ffi::tDynPt {
-    fn point(&self) -> LengthPoint3 {
+    fn point(&self) -> LengthPoint3<f32> {
         let (x, y, z) = self.pos.xyz();
         LengthPoint3::from_meter(x, y, z)
     }
     fn euler_angle(&self) -> EulerAngle {
         self.pos.euler_angle().into()
     }
-    fn velocity(&self) -> VelocityVector3 {
+    fn velocity(&self) -> VelocityVector3<f32> {
         let (x, y, z) = self.vel.xyz();
         VelocityVector3::from_meter_per_second(x, y, z)
     }
     fn velocity_euler_angle(&self) -> EulerAngle {
         self.vel.into()
     }
-    fn acceleration(&self) -> AccelerationVector3 {
+    fn acceleration(&self) -> AccelerationVector3<f32> {
         let (x, y, z) = self.acc.xyz();
         AccelerationVector3::from_meter_per_second_squared(x, y, z)
     }
@@ -158,19 +158,19 @@ impl<'this> From<CPosd<'this>> for EulerAngle {
         }
     }
 }
-impl Into<Rotation3> for EulerAngle {
-    fn into(self) -> Rotation3 {
+impl Into<Rotation3<f32>> for EulerAngle {
+    fn into(self) -> Rotation3<f32> {
         Rotation3::from_euler_angles(self.roll.value, self.pitch.value, self.yaw.value)
     }
 }
 
 impl Pt3D for crate::ffi::t3Df {
-    fn point(&self) -> LengthPoint3 {
+    fn point(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.x, self.y, self.z)
     }
 }
 impl Pt3D for crate::ffi::t3Dd {
-    fn point(&self) -> LengthPoint3 {
+    fn point(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(self.x, self.y, self.z)
     }
 }

@@ -1,7 +1,7 @@
 use std::{mem::MaybeUninit, sync::LazyLock};
 
 use torcs_sd_bindings::{
-    algtools::Length64Vector2,
+    algtools::LengthVector2,
     c_api::{
         car::CarWithPrivate,
         track::{
@@ -18,19 +18,19 @@ pub static CONSTS: LazyLock<Consts> = LazyLock::<Consts>::new(|| Consts::default
 const USE_LOOKAHEAD: bool = true;
 const ENABLE_EDGE_FEEDBACK: bool = true;
 pub struct Consts {
-    lookahead_base: Length64,
-    lookahaed_time: Time64,
-    edge_margin: Length64,
-    rejoin_speed: Velocity64,
+    lookahead_base: Length<f64>,
+    lookahaed_time: Time<f64>,
+    edge_margin: Length<f64>,
+    rejoin_speed: Velocity<f64>,
 }
 
 impl Default for Consts {
     fn default() -> Self {
         Self {
-            lookahead_base: Length64::new::<meter>(8.0),
-            lookahaed_time: Time64::new::<second>(0.33),
-            edge_margin: Length64::new::<meter>(1.0), // metres from the car's corners
-            rejoin_speed: Velocity64::new::<meter_per_second>(5.0), // m/s at or beyond a road edge
+            lookahead_base: Length::new::<meter>(8.0),
+            lookahaed_time: Time::new::<second>(0.33),
+            edge_margin: Length::new::<meter>(1.0), // metres from the car's corners
+            rejoin_speed: Velocity::new::<meter_per_second>(5.0), // m/s at or beyond a road edge
         }
     }
 }
@@ -80,29 +80,29 @@ impl Steering {
 
     fn target_ahead<'track>(
         car: &impl CarWithPrivate<'track>,
-        distance: Length64,
+        distance: Length<f64>,
         segment_count: usize,
-    ) -> Option<Length64Vector2> {
+    ) -> Option<LengthVector2<f64>> {
         let position = car.trkpos();
         let mut next_segment = [Some(position.seg()), Some(position.seg())];
         let pos = position.into_segment_line_from_start();
-        if !distance.is_finite() || distance < Length64::ZERO {
+        if !distance.is_finite() || distance < Length::ZERO {
             return None;
         }
-        let mut along = pos.distance_from_segment_start().to_64() + distance;
+        let mut along = pos.distance_from_segment_start().to_f::<f64>() + distance;
         for _visited in 0..=segment_count {
             let [Some(segment), Some(segment2)] = next_segment else {
                 break;
             };
-            if segment.length() > Length::ZERO && along <= segment.length().to_64() {
-                let target_local = pos.new_on_centerline(segment, along.from_64());
+            if segment.length() > Length::ZERO && along <= segment.length().to_f::<f64>() {
+                let target_local = pos.new_on_centerline(segment, along.to_f::<f32>());
                 let target_global = target_local.track_local_to_global(TrackRelativeSide::ToMiddle);
                 let car_global = pos
                     .track_local_to_global(TrackRelativeSide::ToMiddle)
                     .with_rotation_angle(car.yaw());
-                return Some(target_global.localize(&car_global).to_64());
+                return Some(target_global.localize(&car_global).to_f::<f64>());
             }
-            along -= segment2.length().to_64();
+            along -= segment2.length().to_f::<f64>();
             next_segment = [segment2.next_trackseg(), segment2.next_trackseg()];
         }
         return None;
@@ -110,11 +110,12 @@ impl Steering {
 
     pub fn experimental_radius<'track>(
         segment: &impl TrackSegCorner<'track>,
-        progress: Length64,
+        progress: Length<f64>,
         segment_count: usize,
-    ) -> Length64 {
-        let mut arc: Angle64 = Angle64::ZERO
-            .max(segment.arc().to_64() - Angle64::from(progress / segment.radius().to_64()));
+    ) -> Length<f64> {
+        let mut arc: Angle<f64> = Angle::ZERO.max(
+            segment.arc().to_f::<f64>() - Angle::from(progress / segment.radius().to_f::<f64>()),
+        );
         let mut next = segment.next_trackseg();
         for _i in 1..segment_count {
             let Some(nextseg) = next else {
@@ -122,20 +123,21 @@ impl Steering {
             };
             if nextseg.id() == segment.id()
                 || nextseg.seg_type_discriminant() != segment.seg_type_discriminant()
-                || arc > Angle64::new::<radian>(std::f64::consts::PI / 2.0f64)
+                || arc > Angle::new::<radian>(std::f64::consts::PI / 2.0f64)
             {
                 break;
             }
             let TrackSegType::Corner(next_corner) = nextseg.seg_type() else {
                 unreachable!("Seg type discriminant checked above");
             };
-            arc += Angle64::ZERO.max(next_corner.arc().to_64());
+            arc += Angle::ZERO.max(next_corner.arc().to_f::<f64>());
             next = nextseg.next_trackseg();
         }
         let fraction: f64 =
             0.05f64.max(1.0f64.min(arc.get::<radian>() / std::f64::consts::PI / 2.0));
-        let estimate: Length64 =
-            (segment.radius().to_64() + segment.width().to_64() / 2.0) / f64::sqrt(fraction);
-        estimate.min(1.5 * segment.radius().to_64())
+        let estimate: Length<f64> = (segment.radius().to_f::<f64>()
+            + segment.width().to_f::<f64>() / 2.0)
+            / f64::sqrt(fraction);
+        estimate.min(1.5 * segment.radius().to_f::<f64>())
     }
 }

@@ -14,22 +14,22 @@ const NUMERICAL_INTERVALS: usize = 8;
 
 impl Braking {
     fn braking_distance(
-        initial_speed: Velocity64,
-        final_speed: Velocity64,
+        initial_speed: Velocity<f64>,
+        final_speed: Velocity<f64>,
         a0: f64,
         mut b: f64,
         model: BrakingModel,
         intervals: usize,
-    ) -> Length64 {
+    ) -> Length<f64> {
         if !initial_speed.is_finite()
             || !final_speed.is_finite()
-            || initial_speed < Velocity64::ZERO
-            || final_speed < Velocity64::ZERO
+            || initial_speed < Velocity::ZERO
+            || final_speed < Velocity::ZERO
         {
-            return Length64::new::<meter>(f64::INFINITY);
+            return Length::new::<meter>(f64::INFINITY);
         }
         if initial_speed <= final_speed {
-            return Length64::ZERO;
+            return Length::ZERO;
         }
         let initial_squared =
             initial_speed.get::<meter_per_second>() * initial_speed.get::<meter_per_second>();
@@ -46,25 +46,25 @@ impl Braking {
             || !b.is_finite()
             || (a0 + b * initial_squared).min(a0 + b * final_squared) <= 0.0f64
         {
-            return Length64::new::<meter>(f64::INFINITY);
+            return Length::new::<meter>(f64::INFINITY);
         }
         if b == 0.0f64 {
-            return Length64::new::<meter>(difference / (2.0 * a0));
+            return Length::new::<meter>(difference / (2.0 * a0));
         }
         if model == BrakingModel::AeroBound {
             let weakest = (a0 + b * initial_squared).min(a0 + b * final_squared);
-            return Length64::new::<meter>(difference / (2.0 * weakest));
+            return Length::new::<meter>(difference / (2.0 * weakest));
         }
         if model == BrakingModel::AeroNumerical {
             // Rectangle sums in u = v^2. Use the weaker endpoint in each interval.
             let count = intervals.max(1);
             let step = difference / count as f64;
-            let mut distance = Length64::ZERO;
+            let mut distance = Length::ZERO;
             for i in 0..count {
                 let low = initial_squared.min(final_squared + i as f64 * step);
                 let high = initial_squared.min(final_squared + (i + 1) as f64 * step);
                 let weakest = (a0 + b * low).min(a0 + b * high);
-                distance += Length64::new::<meter>(step / (2.0 * weakest));
+                distance += Length::new::<meter>(step / (2.0 * weakest));
             }
             return distance;
         }
@@ -72,31 +72,31 @@ impl Braking {
         // log1p avoids loss of precision when the speed change or aero term is small.
         let z = b * difference / (a0 + b * final_squared);
         if z <= -1.0 {
-            return Length64::new::<meter>(f64::INFINITY);
+            return Length::new::<meter>(f64::INFINITY);
         }
         if z.abs() < 1e-8f64 {
             // log(1+z)/z = 1-z/2+z^2/3...; also covers underflow to zero.
-            return Length64::new::<meter>(
+            return Length::new::<meter>(
                 difference / (2.0 * (a0 + b * final_squared)) * (1.0 - z / 2.0),
             );
         }
-        return Length64::new::<meter>(z.ln_1p() / (2.0 * b));
+        return Length::new::<meter>(z.ln_1p() / (2.0 * b));
     }
 
     pub fn allowed_approach_speed(
-        final_speed: Velocity64,
-        distance: Length64,
+        final_speed: Velocity<f64>,
+        distance: Length<f64>,
         a0: f64,
         b: f64,
         model: BrakingModel,
-        speed_cap: Velocity64,
-    ) -> Velocity64 {
-        let target = final_speed.min(speed_cap).max(Velocity64::ZERO);
-        if distance <= Length64::ZERO || target >= speed_cap {
+        speed_cap: Velocity<f64>,
+    ) -> Velocity<f64> {
+        let target = final_speed.min(speed_cap).max(Velocity::ZERO);
+        if distance <= Length::ZERO || target >= speed_cap {
             return target;
         }
         if model == BrakingModel::Basic {
-            return Velocity64::new::<meter_per_second>(
+            return Velocity::new::<meter_per_second>(
                 (target.get::<meter_per_second>() * target.get::<meter_per_second>()
                     + 2.0f64 * a0.max(0.0f64) * distance.get::<meter>())
                 .sqrt(),
@@ -120,21 +120,21 @@ impl Braking {
     }
 
     pub fn corner_speed(
-        radius: Length64,
+        radius: Length<f64>,
         grip: f64,
-        mass: Mass64,
+        mass: Mass<f64>,
         downforce: f64,
-        speed_cap: Velocity64,
-    ) -> Velocity64 {
-        if radius <= Length64::ZERO || grip <= 0.0 || mass <= Mass64::ZERO {
-            return Velocity64::ZERO;
+        speed_cap: Velocity<f64>,
+    ) -> Velocity<f64> {
+        if radius <= Length::ZERO || grip <= 0.0 || mass <= Mass::ZERO {
+            return Velocity::ZERO;
         }
         let denominator = 1.0 - grip * downforce * radius.get::<meter>() / mass.get::<kilogram>();
         if denominator <= 0.0f64 {
             // This model supplies no finite cornering bound; the driving cap still applies.
             return speed_cap;
         }
-        Velocity64::new::<meter_per_second>(
+        Velocity::new::<meter_per_second>(
             (grip * 9.81f64 * radius.get::<meter>() / denominator).sqrt(),
         )
         .min(speed_cap)

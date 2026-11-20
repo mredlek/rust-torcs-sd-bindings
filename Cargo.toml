@@ -19,7 +19,9 @@ getset = "0.1.7"
 libc = "0.2.190"
 libxml = "0.3.1"
 nalgebra = "0.35.0"
+num-traits = "0.2.19"
 serde = { version = "1.0.152", features = ["serde_derive"] }
+simba = "0.10.2"
 smallvec = { version = "1.16.3", features = ["const_generics"] }
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "1.0.38"

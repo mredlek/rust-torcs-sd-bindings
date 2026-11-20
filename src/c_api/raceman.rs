@@ -44,10 +44,10 @@ pub trait RaceAdmInfo {
 }
 
 pub trait TrackSituation<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + ?Sized> {
-    fn delta_time(&self) -> Time64;
-    fn current_time(&self) -> Time64;
+    fn delta_time(&self) -> Time<f64>;
+    fn current_time(&self) -> Time<f64>;
     fn number_of_players(&self) -> i32;
-    fn drive_delta_time(&self, driver_type: DriverType) -> Time64;
+    fn drive_delta_time(&self, driver_type: DriverType) -> Time<f64>;
 }
 
 pub trait RaceSituation<
@@ -117,20 +117,20 @@ impl<'module: 'track, 'track: 'race, 'race> RaceSituation<'module, 'track, 'race
 impl<'module: 'track, 'track: 'race, 'race: 'call, 'call>
     TrackSituation<'module, 'track, RobotTypesCapi> for CSituation<'track>
 {
-    fn delta_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.deltaTime)
+    fn delta_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.deltaTime)
     }
 
-    fn current_time(&self) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.currentTime)
+    fn current_time(&self) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.currentTime)
     }
 
     fn number_of_players(&self) -> i32 {
         unsafe { *self.0 }.nbPlayers
     }
 
-    fn drive_delta_time(&self, driver_type: DriverType) -> Time64 {
-        Time64::new::<second>(unsafe { *self.0 }.driveDeltaTime[driver_type as i32 as usize])
+    fn drive_delta_time(&self, driver_type: DriverType) -> Time<f64> {
+        Time::new::<second>(unsafe { *self.0 }.driveDeltaTime[driver_type as i32 as usize])
     }
 }
 

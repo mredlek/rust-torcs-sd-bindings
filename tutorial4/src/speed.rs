@@ -46,9 +46,10 @@ impl Speed {
         &self,
         car: &Car,
         segment: &<Car::Track as Track<'track>>::SegmentUnknown,
-    ) -> Velocity64 {
-        let mass: Mass64 = (self.parent.dry_mass() + car.private().fuel().to_64() * *FUEL_DENSITY)
-            .max(Mass64::new::<kilogram>(1.0f64));
+    ) -> Velocity<f64> {
+        let mass: Mass<f64> = (self.parent.dry_mass()
+            + car.private().fuel().to_f::<f64>() * *FUEL_DENSITY)
+            .max(Mass::new::<kilogram>(1.0f64));
         let grip = 0.0f64
             .max(segment.surface().friction() as f64 * self.parent.tyre_grip() * GRIP_RESERVE);
         let lift = if AERO_CORNERS {
@@ -56,9 +57,9 @@ impl Speed {
         } else {
             0.0f64
         };
-        let mut cap = self.parent.speed_bound().max(car.speed().x().to_64());
+        let mut cap = self.parent.speed_bound().max(car.speed().x().to_f::<f64>());
         if lift < f64::ZERO {
-            cap = cap.min(Velocity64::new::<meter_per_second>(
+            cap = cap.min(Velocity::new::<meter_per_second>(
                 0.9f64 * (mass.get::<kilogram>() * 9.81 / -lift).sqrt(),
             ));
         }
@@ -72,22 +73,22 @@ impl Speed {
 
         match segment.seg_type() {
             TrackSegType::Corner(corner) => {
-                let progress: Length64 = if segment.id() == car.trkpos().seg().id() {
+                let progress: Length<f64> = if segment.id() == car.trkpos().seg().id() {
                     car.trkpos()
                         .into_segment_line_from_start()
                         .distance_from_segment_start()
                 } else {
                     Length::ZERO
                 }
-                .to_64();
-                let radius: Length64 = if USE_SHORT_TURN_HEURISTIC {
+                .to_f::<f64>();
+                let radius: Length<f64> = if USE_SHORT_TURN_HEURISTIC {
                     crate::steering::Steering::experimental_radius(
                         &corner,
                         progress,
                         self.parent.segment_count(),
                     )
                 } else {
-                    corner.radius().to_64()
+                    corner.radius().to_f::<f64>()
                 };
                 cap.min(
                     CORNER_MARGIN
@@ -98,11 +99,11 @@ impl Speed {
         }
     }
 
-    fn choose_target_speed<'track, Car: CarWithPrivate<'track>>(&self, car: &Car) -> Velocity64 {
+    fn choose_target_speed<'track, Car: CarWithPrivate<'track>>(&self, car: &Car) -> Velocity<f64> {
         let segment = car.trkpos().seg();
         let grip = self.parent.minimum_surface_grip() * self.parent.tyre_grip() * GRIP_RESERVE;
-        let mass = Mass64::new::<kilogram>(1.0f64)
-            .max(self.parent.dry_mass() + car.private().fuel().to_64() * *FUEL_DENSITY);
+        let mass = Mass::new::<kilogram>(1.0f64)
+            .max(self.parent.dry_mass() + car.private().fuel().to_f::<f64>() * *FUEL_DENSITY);
         let a0 = BRAKE_USAGE * grip * 9.81;
         let b = if BRAKING_MODEL == BrakingModel::Basic {
             0.064
@@ -110,14 +111,14 @@ impl Speed {
             BRAKE_USAGE * (grip + self.parent.downforce() + self.parent.drag())
                 / mass.get::<kilogram>()
         };
-        let speed = Velocity64::ZERO.max(car.speed().x().to_64());
+        let speed = Velocity::ZERO.max(car.speed().x().to_f::<f64>());
         let margin = *BRAKE_MARGIN + (*RESPONSE_TIME * speed);
         let fastest = speed.max(self.parent.speed_bound());
         let weakest =
             a0.min(a0 + b * fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>());
         let horizon = if weakest > f64::ZERO {
             self.parent.track_length().min(
-                Length64::new::<meter>(
+                Length::new::<meter>(
                     fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>()
                         / (2.0f64 * weakest),
                 ) + margin,
@@ -126,12 +127,12 @@ impl Speed {
             self.parent.track_length()
         };
         let mut target = self.speed_for_segment(car, &segment);
-        let mut distance: Length64 = segment.length().to_64()
+        let mut distance: Length<f64> = segment.length().to_f::<f64>()
             - car
                 .trkpos()
                 .into_segment_line_from_start()
                 .distance_from_segment_start()
-                .to_64();
+                .to_f::<f64>();
         let start_segid = segment.id();
         let mut next_segment = segment.next_trackseg();
         for _ in 1..self.parent.segment_count() {
@@ -144,14 +145,14 @@ impl Speed {
             let upcoming = self.speed_for_segment(car, &segment);
             let allowed = Braking::allowed_approach_speed(
                 upcoming,
-                Length64::ZERO.max(distance - margin),
+                Length::ZERO.max(distance - margin),
                 a0,
                 b,
                 BRAKING_MODEL,
                 fastest,
             );
             target = target.min(allowed);
-            distance += Length64::ZERO.max(segment.length().to_64());
+            distance += Length::ZERO.max(segment.length().to_f::<f64>());
             next_segment = segment.next_trackseg();
         }
         target

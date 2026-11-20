@@ -129,8 +129,8 @@ pub trait Surface<'track>: HasTrack<'track> {
     fn friction(&self) -> f32;
     fn rebound(&self) -> f32;
     fn roll_res(&self) -> f32;
-    fn roughness(&self) -> Length;
-    fn rough_wave_len(&self) -> Length;
+    fn roughness(&self) -> Length<f32>;
+    fn rough_wave_len(&self) -> Length<f32>;
     fn dammage(&self) -> f32;
 }
 
@@ -160,17 +160,17 @@ pub trait TrackSeg<'track>: HasTrack<'track> + Sized {
     ) -> TrackSegType<tracktype!(Self;;SegmentCorner), tracktype!(Self;;SegmentStraight)>;
     fn seg_type2(&self) -> TrackSegType2;
     fn style(&self) -> BorderStyle;
-    fn length(&self) -> Length;
-    fn width(&self) -> Length;
-    fn start_width(&self) -> Length;
-    fn end_width(&self) -> Length;
-    fn length_from_start(&self) -> Length;
-    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3;
-    fn angle(&self, corner: SegmentAngle) -> Angle;
-    fn kz_long_constant(&self) -> Length;
-    fn kz_width_constant(&self) -> Length;
-    fn kyl(&self) -> Length;
-    fn right_side_normal(&self) -> AccelerationVector3;
+    fn length(&self) -> Length<f32>;
+    fn width(&self) -> Length<f32>;
+    fn start_width(&self) -> Length<f32>;
+    fn end_width(&self) -> Length<f32>;
+    fn length_from_start(&self) -> Length<f32>;
+    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3<f32>;
+    fn angle(&self, corner: SegmentAngle) -> Angle<f32>;
+    fn kz_long_constant(&self) -> Length<f32>;
+    fn kz_width_constant(&self) -> Length<f32>;
+    fn kyl(&self) -> Length<f32>;
+    fn right_side_normal(&self) -> AccelerationVector3<f32>;
     fn env_index(&self) -> i32;
     fn race_info(&self) -> RaceInfo;
     fn surface(&self) -> tracktype!(Self;;Surface);
@@ -182,11 +182,11 @@ pub trait TrackSeg<'track>: HasTrack<'track> + Sized {
 }
 
 pub trait TrackSegCorner<'track>: HasTrack<'track> + TrackSeg<'track> {
-    fn radius(&self) -> Length;
-    fn radius_right(&self) -> Length;
-    fn radius_left(&self) -> Length;
-    fn arc(&self) -> Angle;
-    fn center(&self) -> LengthPoint3;
+    fn radius(&self) -> Length<f32>;
+    fn radius_right(&self) -> Length<f32>;
+    fn radius_left(&self) -> Length<f32>;
+    fn arc(&self) -> Angle<f32>;
+    fn center(&self) -> LengthPoint3<f32>;
 }
 
 pub trait TrackSegStraight<'track>: TrackSeg<'track> + HasTrack<'track> {}
@@ -209,15 +209,15 @@ pub trait Track<'track> {
 
     fn nseg(&self) -> i32;
     fn version(&self) -> i32;
-    fn length(&self) -> Length;
-    fn width(&self) -> Length;
+    fn length(&self) -> Length<f32>;
+    fn width(&self) -> Length<f32>;
     //fn pits(&self) -> f32;
     fn seg(&self) -> Self::SegmentUnknown;
     //fn surfaces(&self) -> List<impl Surface<'track>>
     fn seg_iter(&self) -> impl Iterator<Item = Self::SegmentUnknown>;
 
-    fn min(&self) -> LengthPoint3;
-    fn max(&self) -> LengthPoint3;
+    fn min(&self) -> LengthPoint3<f32>;
+    fn max(&self) -> LengthPoint3<f32>;
     //fn graphic(*self) -> impl GraphicInfo<'track>;
     //fn track_georeference(&self) -> impl GeoRefference<'track>;
 }
@@ -226,9 +226,9 @@ pub trait TrkLocPos<'track>: HasTrack<'track> {
     fn seg(&self) -> tracktype!(Self;;SegmentUnknown);
     fn type_(&self) -> LocPosType;
     fn raw_to_start(&self) -> f32; //< Distance to right side of segment (+ to inside of track - to outside)
-    fn to_right(&self) -> Length; //< Distance to right side of segment (+ to inside of track - to outside)
-    fn to_middle(&self) -> Length; //< Distance to middle of segment (+ to left - to right)
-    fn to_left(&self) -> Length; //< Distance to left side of segment (+ to inside of track - to outside)
+    fn to_right(&self) -> Length<f32>; //< Distance to right side of segment (+ to inside of track - to outside)
+    fn to_middle(&self) -> Length<f32>; //< Distance to middle of segment (+ to left - to right)
+    fn to_left(&self) -> Length<f32>; //< Distance to left side of segment (+ to inside of track - to outside)
 
     fn seg_type(
         &self,
@@ -236,14 +236,14 @@ pub trait TrkLocPos<'track>: HasTrack<'track> {
 }
 
 pub trait TrkLocPosStraight<'track>: TrkLocPos<'track> + HasTrack<'track> {
-    fn to_start(&self) -> Length {
+    fn to_start(&self) -> Length<f32> {
         Length::new::<meter>(self.raw_to_start())
     }
     fn seg_straight(&self) -> tracktype!(Self;;SegmentStraight);
 }
 
 pub trait TrkLocPosCorner<'track>: TrkLocPos<'track> + HasTrack<'track> {
-    fn arc_to_start(&self) -> Angle {
+    fn arc_to_start(&self) -> Angle<f32> {
         Angle::new::<radian>(self.raw_to_start())
     }
     fn seg_corner(&self) -> tracktype!(Self;;SegmentCorner);
@@ -294,27 +294,27 @@ impl<'track> TrackSeg<'track> for CTrackSeg<'track> {
         BorderStyle::try_from(unsafe { *self.0 }.type_).expect("border style out of range")
     }
 
-    fn length(&self) -> Length {
+    fn length(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.length)
     }
 
-    fn width(&self) -> Length {
+    fn width(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.width)
     }
 
-    fn start_width(&self) -> Length {
+    fn start_width(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.startWidth)
     }
 
-    fn end_width(&self) -> Length {
+    fn end_width(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.endWidth)
     }
 
-    fn length_from_start(&self) -> Length {
+    fn length_from_start(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.lgfromstart)
     }
 
-    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3 {
+    fn vertex(&self, corner: SegmentCorner) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(
             unsafe { *self.0 }.vertex[corner as i32 as usize].x,
             unsafe { *self.0 }.vertex[corner as i32 as usize].y,
@@ -322,23 +322,23 @@ impl<'track> TrackSeg<'track> for CTrackSeg<'track> {
         )
     }
 
-    fn angle(&self, corner: SegmentAngle) -> Angle {
+    fn angle(&self, corner: SegmentAngle) -> Angle<f32> {
         Angle::new::<radian>(unsafe { *self.0 }.angle[corner as i32 as usize])
     }
 
-    fn kz_long_constant(&self) -> Length {
+    fn kz_long_constant(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.Kzl)
     }
 
-    fn kz_width_constant(&self) -> Length {
+    fn kz_width_constant(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.Kzw)
     }
 
-    fn kyl(&self) -> Length {
+    fn kyl(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.Kyl)
     }
 
-    fn right_side_normal(&self) -> AccelerationVector3 {
+    fn right_side_normal(&self) -> AccelerationVector3<f32> {
         AccelerationVector3::from_meter_per_second_squared(
             unsafe { *self.0 }.rgtSideNormal.x,
             unsafe { *self.0 }.rgtSideNormal.y,
@@ -398,7 +398,7 @@ impl<'track> TrackSeg<'track> for CTrackSeg<'track> {
 
 impl<'track> TrackSegStraight<'track> for CTrackSeg<'track> {}
 impl<'track> TrackSegCorner<'track> for CTrackSeg<'track> {
-    fn center(&self) -> LengthPoint3 {
+    fn center(&self) -> LengthPoint3<f32> {
         LengthPoint3::from_meter(
             unsafe { *self.0 }.center.x,
             unsafe { *self.0 }.center.y,
@@ -406,19 +406,19 @@ impl<'track> TrackSegCorner<'track> for CTrackSeg<'track> {
         )
     }
 
-    fn radius(&self) -> Length {
+    fn radius(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.radius)
     }
 
-    fn radius_right(&self) -> Length {
+    fn radius_right(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.radiusr)
     }
 
-    fn radius_left(&self) -> Length {
+    fn radius_left(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.radiusl)
     }
 
-    fn arc(&self) -> Angle {
+    fn arc(&self) -> Angle<f32> {
         Angle::new::<radian>(unsafe { *self.0 }.arc)
     }
 }
@@ -444,11 +444,11 @@ impl<'track> Surface<'track> for CSurface<'track> {
         unsafe { *self.0 }.kRollRes
     }
 
-    fn roughness(&self) -> Length {
+    fn roughness(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.kRoughness)
     }
 
-    fn rough_wave_len(&self) -> Length {
+    fn rough_wave_len(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.kRoughWaveLen)
     }
 
@@ -500,11 +500,11 @@ impl<'track> Track<'track> for CTrack<'track> {
         unsafe { *self.0 }.version
     }
 
-    fn length(&self) -> Length {
+    fn length(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.length)
     }
 
-    fn width(&self) -> Length {
+    fn width(&self) -> Length<f32> {
         Length::new::<meter>(unsafe { *self.0 }.width)
     }
 
@@ -516,11 +516,11 @@ impl<'track> Track<'track> for CTrack<'track> {
         unsafe { CTrackSeg::from_ptr((*self.0).seg) }
     }
 
-    fn min(&self) -> LengthPoint3 {
+    fn min(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.min.point()
     }
 
-    fn max(&self) -> LengthPoint3 {
+    fn max(&self) -> LengthPoint3<f32> {
         unsafe { *self.0 }.max.point()
     }
 
@@ -557,15 +557,15 @@ impl<'track> TrkLocPos<'track> for CTrkLocPos<'track> {
         self.0.toStart
     }
 
-    fn to_right(&self) -> Length {
+    fn to_right(&self) -> Length<f32> {
         Length::new::<meter>(self.0.toRight)
     }
 
-    fn to_middle(&self) -> Length {
+    fn to_middle(&self) -> Length<f32> {
         Length::new::<meter>(self.0.toMiddle)
     }
 
-    fn to_left(&self) -> Length {
+    fn to_left(&self) -> Length<f32> {
         Length::new::<meter>(self.0.toLeft)
     }
 

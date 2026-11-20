@@ -59,10 +59,10 @@ impl PractiseMistake {
         } else {
             clearance.front()
         };
-        if situation.current_time() > Time64::new::<second>(1.0)
+        if situation.current_time() > Time::new::<second>(1.0f64)
             && (end_space < Length::new::<meter>(0.1)
                 && car.speed().xy().speed() < Velocity::new::<meter_per_second>(0.3)
-                || situation.current_time() > Time64::new::<second>(20.0))
+                || situation.current_time() > Time::new::<second>(20.0f64))
         {
             self.finished = true;
             return None;

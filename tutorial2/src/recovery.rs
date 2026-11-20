@@ -18,23 +18,26 @@ use torcs_sd_bindings::{
 use uom::si::angle::degree;
 use uom::ConstZero;
 
-static STUCK_DELAY: LazyLock<Time64> = LazyLock::new(|| Time64::new::<second>(2f64));
-static SLOW_SPEED: LazyLock<Velocity> = LazyLock::new(|| Velocity::new::<meter_per_second>(2f32));
-static ENTRY_ANGLE: LazyLock<Angle> = LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
-static EXIT_ANGLE: LazyLock<Angle> = LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
-static NEAR_BARRIER: LazyLock<Length> = LazyLock::new(|| Length::new::<meter>(2f32));
-static TURNING_SPACE: LazyLock<Length> = LazyLock::new(|| Length::new::<meter>(2f32));
+static STUCK_DELAY: LazyLock<Time<f64>> = LazyLock::new(|| Time::new::<second>(2f64));
+static SLOW_SPEED: LazyLock<Velocity<f32>> =
+    LazyLock::new(|| Velocity::new::<meter_per_second>(2f32));
+static ENTRY_ANGLE: LazyLock<Angle<f32>> =
+    LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
+static EXIT_ANGLE: LazyLock<Angle<f32>> =
+    LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
+static NEAR_BARRIER: LazyLock<Length<f32>> = LazyLock::new(|| Length::new::<meter>(2f32));
+static TURNING_SPACE: LazyLock<Length<f32>> = LazyLock::new(|| Length::new::<meter>(2f32));
 
 #[derive(getset::CopyGetters)]
 pub(crate) struct BarrierClearance {
     #[getset(get_copy = "pub")]
-    left: Length,
+    left: Length<f32>,
     #[getset(get_copy = "pub")]
-    right: Length,
+    right: Length<f32>,
     #[getset(get_copy = "pub")]
-    front: Length,
+    front: Length<f32>,
     #[getset(get_copy = "pub")]
-    rear: Length,
+    rear: Length<f32>,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -45,8 +48,8 @@ enum RecoveryMode {
 }
 pub(crate) struct Recovery {
     mode: RecoveryMode,
-    stuckTime: Time64,
-    previousTime: Time64,
+    stuckTime: Time<f64>,
+    previousTime: Time<f64>,
 }
 
 impl BarrierClearance {
@@ -59,7 +62,7 @@ impl BarrierClearance {
         }
     }
 
-    fn minimum(&self) -> Length {
+    fn minimum(&self) -> Length<f32> {
         Length::min(self.left, self.right)
     }
     pub(crate) fn measure_clearance<
@@ -103,13 +106,13 @@ impl Recovery {
     pub(crate) fn new() -> Self {
         Self {
             mode: RecoveryMode::Driving,
-            stuckTime: Time64::ZERO,
-            previousTime: Time64::ZERO,
+            stuckTime: Time::ZERO,
+            previousTime: Time::ZERO,
         }
     }
-    pub(crate) fn reset(&mut self, time: Time64) {
+    pub(crate) fn reset(&mut self, time: Time<f64>) {
         self.mode = RecoveryMode::Driving;
-        self.stuckTime = Time64::ZERO;
+        self.stuckTime = Time::ZERO;
         self.previousTime = time;
     }
     pub(crate) fn drive<
@@ -124,7 +127,7 @@ impl Recovery {
         car: &RT::PrivateCar,
         situation: &RT::RaceSituation,
     ) -> CarControl {
-        let elapsed = (situation.current_time() - self.previousTime).max(Time64::ZERO);
+        let elapsed = (situation.current_time() - self.previousTime).max(Time::ZERO);
         self.previousTime = situation.current_time();
         let local_pos = car.trkpos().into_segment_line_from_start();
         let track_angle = local_pos.angle();
@@ -140,10 +143,10 @@ impl Recovery {
                 misplaced,
                 self.stuckTime.get::<second>()
             );
-            if situation.current_time() >= Time64::ZERO && speed < *SLOW_SPEED && misplaced {
+            if situation.current_time() >= Time::ZERO && speed < *SLOW_SPEED && misplaced {
                 self.stuckTime += elapsed;
             } else {
-                self.stuckTime = Time64::ZERO;
+                self.stuckTime = Time::ZERO;
             }
             if self.stuckTime >= *STUCK_DELAY {
                 let leftBarrier = clearance.left < clearance.right;
@@ -185,7 +188,7 @@ impl Recovery {
                 self.mode = RecoveryMode::Forward;
                 if car.speed().x() >= Velocity::new::<meter_per_second>(-0.3f32) {
                     self.mode = RecoveryMode::Driving;
-                    self.stuckTime = Time64::ZERO;
+                    self.stuckTime = Time::ZERO;
                 }
             }
 
@@ -276,7 +279,7 @@ pub(crate) fn drive_normally<
     _types: &RT,
     car: &'this RT::PrivateCar,
     _situation: &'this RT::RaceSituation,
-    mut angle: Angle,
+    mut angle: Angle<f32>,
     pos: SegmentLineFromStart<'track, RT::Track>,
 ) -> CarControl {
     let mut control = CarControl::default();
