@@ -662,11 +662,12 @@ impl<V: BackingField> [Shl<LengthVector2<V>>] for LengthGlobalIsometry2<V>
     type Output = Self;
 
     fn shl(self, rhs: LengthVector2<V>) -> Self::Output {
-        LengthGlobalIsometry2 {
+        let res = LengthGlobalIsometry2 {
             offset: self.offset
                 + nalgebra::Rotation2::new(self.view_angle.value).transform_vector(&rhs.0),
             view_angle: self.view_angle,
-        }
+        };
+        res
     }
 }
 impl<V: BackingField> [Shl<Angle<V>>] for LengthGlobalIsometry2<V>
@@ -760,6 +761,18 @@ impl<V: BackingField> [AngleExt] for Angle<V>
     }
 }
 
+impl<V: BackingField> [RatioExt] for Ratio<V>
+{
+    fn clamp_0_1(self) -> Self
+    {
+        Ratio { dimension: PhantomData, units: PhantomData, value: self.value.clamp(V::zero(), V::one()) }
+    }
+    fn clamp_m1_1(self) -> Self
+    {
+        Ratio { dimension: PhantomData, units: PhantomData, value: self.value.clamp(-V::one(), V::one()) }
+    }
+}
+
 impl<V: BackingField> [Debug] for LengthLocalIsometry2<V>
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -785,6 +798,11 @@ pub trait AngleExt: Sized {
     fn norm_pi_pi(self) -> Self;
     fn midpoint(&self, other: Self) -> Self;
     fn closest_angle_to_range(&self, best_range: Range<Self>) -> Self;
+}
+
+pub trait RatioExt: Sized {
+    fn clamp_0_1(self) -> Self;
+    fn clamp_m1_1(self) -> Self;
 }
 
 pub trait FloatToFloat<Target> {

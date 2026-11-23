@@ -192,9 +192,9 @@ pub trait TrackSegCorner<'track>: HasTrack<'track> + TrackSeg<'track> {
 pub trait TrackSegStraight<'track>: TrackSeg<'track> + HasTrack<'track> {}
 
 pub trait Track<'track> {
-    type SegmentUnknown: TrackSeg<'track, Track = Self>;
-    type SegmentStraight: TrackSegStraight<'track, Track = Self>;
-    type SegmentCorner: TrackSegCorner<'track, Track = Self>;
+    type SegmentUnknown: TrackSeg<'track, Track = Self> + Clone;
+    type SegmentStraight: TrackSegStraight<'track, Track = Self> + Clone;
+    type SegmentCorner: TrackSegCorner<'track, Track = Self> + Clone;
     type TrkLocPosUnknown: TrkLocPos<'track, Track = Self>;
     type TrkLocPosStraight: TrkLocPosStraight<'track, Track = Self>;
     type TrkLocPosCorner: TrkLocPosCorner<'track, Track = Self>;

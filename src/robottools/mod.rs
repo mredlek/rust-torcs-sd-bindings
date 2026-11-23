@@ -39,7 +39,7 @@ enum SegmentLookup<'track, TTrack: Track<'track>> {
     Greater(TTrack::SegmentUnknown),
 }
 
-#[derive(Copy, Clone, Getters, CopyGetters)]
+#[derive(Copy, Getters, CopyGetters)]
 pub struct SegmentLineFromStart<'track, TTrack: Track<'track>> {
     #[getset(get = "pub")]
     segment: TTrack::SegmentUnknown,
@@ -53,6 +53,19 @@ pub struct SegmentLineFromStart<'track, TTrack: Track<'track>> {
     to_left: Length<f32>,
     #[getset(get_copy = "pub")]
     to_right: Length<f32>,
+}
+
+impl<'track, TTrack: Track<'track>> Clone for SegmentLineFromStart<'track, TTrack> {
+    fn clone(&self) -> Self {
+        Self {
+            segment: self.segment.clone(),
+            loc_pos_type: self.loc_pos_type.clone(),
+            fraction: self.fraction.clone(),
+            to_middle: self.to_middle.clone(),
+            to_left: self.to_left.clone(),
+            to_right: self.to_right.clone(),
+        }
+    }
 }
 
 impl<'track, TTrack: Track<'track>> std::fmt::Debug for SegmentLineFromStart<'track, TTrack> {
@@ -259,51 +272,35 @@ impl<'track, TTrack: Track<'track> + 'track> SegmentLineFromStart<'track, TTrack
             }
         }
     }
-    pub fn track_local_to_global(&self, flag: TrackRelativeSide) -> LengthPoint2<f32> {
-        let width = self.segment().width_at_fraction(self.fraction);
 
-        let to_right = match flag {
-            TrackRelativeSide::ToLeft => width - self.to_left(),
-            TrackRelativeSide::ToRight => self.to_right(),
-            TrackRelativeSide::ToMiddle => width / 2.0f32 + self.to_middle(),
-        };
+    pub fn track_local_to_global(&self, flag: TrackRelativeSide) -> LengthPoint2<f32> {
+        if self.loc_pos_type() != LocPosType::Main {
+            let mut clone = self.clone();
+            clone.set_type(LocPosType::Main);
+            return clone.track_local_to_global(flag);
+        }
 
         match self.segment().seg_type() {
             crate::c_api::track::TrackSegType::Corner(seg) => {
                 let sign = seg.seg_type_discriminant().sign_f32();
                 let angle = seg.angle(SegmentAngle::ZStart)
                     + Angle::from(sign * seg.arc() * self.fraction());
-                let r: Length<f32> = match seg.seg_type2() {
-                    crate::c_api::track::TrackSegType2::Main
-                    | crate::c_api::track::TrackSegType2::LeftSide
-                    | crate::c_api::track::TrackSegType2::LeftBorder => {
-                        seg.radius_right() + sign * self.to_right()
-                    }
-                    crate::c_api::track::TrackSegType2::RightSide
-                    | crate::c_api::track::TrackSegType2::RightBorder => {
-                        seg.radius_left() + sign * (seg.start_width() - width) - self.to_right()
-                    }
-                };
+                assert_eq!(seg.seg_type2(), TrackSegType2::Main);
+                let to_right: Length<f32> = seg.radius_right() - sign * self.to_right();
                 (seg.center().xy().with_rotation_angle(angle)
-                    << LengthVector2::from_length(Length::ZERO, sign * r))
+                    << LengthVector2::from_length(Length::ZERO, -sign * to_right))
                 .to_point()
             }
             crate::c_api::track::TrackSegType::Straight(seg) => {
-                let tr: Length<f32> = match seg.seg_type2() {
-                    crate::c_api::track::TrackSegType2::Main
-                    | crate::c_api::track::TrackSegType2::LeftSide
-                    | crate::c_api::track::TrackSegType2::LeftBorder => to_right,
-                    crate::c_api::track::TrackSegType2::RightSide
-                    | crate::c_api::track::TrackSegType2::RightBorder => {
-                        // width = start_width + pos.seg.kyl().value * pos.to_start
-                        to_right + seg.start_width() - width
-                    }
-                };
+                assert_eq!(seg.seg_type2(), TrackSegType2::Main);
+                let to_right = -self.to_right;
 
-                let vector = LengthVector2::from_length(seg.length_from_start(), -tr);
-                seg.vertex(crate::c_api::track::SegmentCorner::StartRight)
+                let vector = LengthVector2::from_length(seg.length() * self.fraction, -to_right);
+                (seg.vertex(crate::c_api::track::SegmentCorner::StartRight)
                     .xy()
-                    + vector
+                    .with_rotation_angle(seg.angle(SegmentAngle::ZStart))
+                    << vector)
+                    .to_point()
             }
         }
     }
@@ -368,7 +365,7 @@ where
         self.width_at_fraction(to_start / self.length())
     }
     fn width_at_fraction(&self, fraction: Ratio<f32>) -> Length<f32> {
-        self.start_width() * (Ratio::new::<ratio>(1.0f32) - fraction) + self.end_width()
+        self.start_width() * (RATIO_ONE_32 - fraction) + self.end_width() * fraction
     }
 
     fn vector_start_middle_to_end_middle(&self) -> LengthLocalIsometry2<f32> {
@@ -457,7 +454,7 @@ where
                 segment: self,
                 loc_pos_type: LocPosType::Main,
                 fraction,
-                to_right: to_middle - width / 2.0f32,
+                to_right: width / 2.0f32 + to_middle,
                 to_middle,
                 to_left: width / 2.0f32 - to_middle,
             })

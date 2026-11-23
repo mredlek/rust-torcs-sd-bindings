@@ -1,4 +1,8 @@
-use torcs_sd_bindings::c_api::car::{CarControl, CarPrivate, CarWithPrivate};
+use std::sync::LazyLock;
+
+use torcs_sd_bindings::algtools::{AngleExt as _, RatioExt as _};
+use torcs_sd_bindings::c_api::car::{Car as _, CarControl, CarInit, CarPrivate, CarWithPrivate};
+use torcs_sd_bindings::c_api::raceman::TrackSituation as _;
 use torcs_sd_bindings::c_api::track::Track;
 use torcs_sd_bindings::c_api::track::TrackSeg as _;
 use torcs_sd_bindings::c_api::track::TrackSegCorner as _;
@@ -20,12 +24,29 @@ pub use tutorial3::speed::GRIP_RESERVE;
 use tutorial3::speed::RESPONSE_TIME;
 use uom::ConstZero as _;
 
+use crate::steering::Steering;
+use crate::Tutorial4Module;
+
 #[derive(Debug, Default)]
 pub struct Speed {
     parent: Speed3,
 }
 
 const USE_SHORT_TURN_HEURISTIC: bool = false;
+
+pub struct Consts {
+    speed_threshold: Velocity<f64>,
+    default_brake_limit: Ratio<f64>,
+}
+
+impl Default for Consts {
+    fn default() -> Self {
+        Consts {
+            speed_threshold: Velocity::new::<meter_per_second>(0.3f64),
+            default_brake_limit: Ratio::new::<ratio>(1.0f64),
+        }
+    }
+}
 
 impl Speed {
     pub(crate) fn configure<'track>(
@@ -38,9 +59,39 @@ impl Speed {
     pub fn drive<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track>>(
         &mut self,
         car: &RT::PrivateCar,
+        track: &RT::Track,
         situation: &RT::TrackSituation,
+        module_data: &Tutorial4Module,
     ) -> CarControl {
-        self.parent.drive::<RT>(car, situation)
+        let mut car_control = CarControl::default();
+        if car.speed().x().to_f() < -module_data.speed_consts.speed_threshold {
+            car_control.gear = car.private().gear() as i8;
+            car_control.brake_cmd = 0.8f32;
+            self.parent.set_target_speed(Velocity::ZERO);
+            return car_control;
+        }
+        car_control.steer = Steering::choose_steering(
+            car,
+            track.nseg() as usize,
+            track.length().to_f(),
+            &module_data.steering_consts,
+        )
+        .clamp_m1_1()
+        .to_f()
+        .value;
+
+        self.parent.apply_speed_target(
+            car,
+            Steering::edge_speed_limit(
+                car,
+                self.choose_target_speed(car),
+                &module_data.steering_consts,
+            ),
+            module_data.speed_consts.default_brake_limit,
+            &mut car_control,
+        );
+        car_control.gear = self.parent.choose_gear(car, situation.current_time()) as i8;
+        car_control
     }
     fn speed_for_segment<'track, Car: CarWithPrivate<'track>>(
         &self,
@@ -156,5 +207,9 @@ impl Speed {
             next_segment = segment.next_trackseg();
         }
         target
+    }
+
+    pub(crate) fn resume_after_recovery(&mut self, time: Time<f64>) {
+        self.parent.resume_after_recovery(time);
     }
 }

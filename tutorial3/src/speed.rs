@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use strum::IntoEnumIterator;
-use torcs_sd_bindings::algtools::AngleExt as _;
+use torcs_sd_bindings::algtools::{AngleExt as _, RatioExt as _};
 use torcs_sd_bindings::c_api::car::{
     Car as _, CarControl, CarCorner, CarEnd, CarInit as _, CarPrivate, CarWheelSpec, CarWheelState,
     CarWithPrivate,
@@ -67,7 +67,7 @@ impl DrivenWheels {
     }
 }
 
-#[derive(Debug, getset::CopyGetters)]
+#[derive(Debug, getset::CopyGetters, getset::Setters)]
 pub struct Speed {
     #[getset(get_copy = "pub")]
     driven_wheels: DrivenWheels,
@@ -89,7 +89,7 @@ pub struct Speed {
     last_shift_time: Time<f64>,
     #[getset(get_copy = "pub")]
     requested_gear: i32,
-    #[getset(get_copy = "pub")]
+    #[getset(get_copy = "pub", set = "pub")]
     target_speed: Velocity<f64>,
     #[getset(get_copy = "pub")]
     speed_bound: Velocity<f64>, // gearing/redline bound for the finite braking search
@@ -115,10 +115,6 @@ impl Default for Speed {
 }
 
 impl Speed {
-    fn clamp_unit(value: Ratio<f64>) -> Ratio<f64> {
-        Ratio::new::<ratio>(value.get::<ratio>().clamp(0.0f64, 1.0f64))
-    }
-
     fn distance_to_segment_end<'track>(position: &impl TrkLocPos<'track>) -> Length<f64> {
         let remaining: Length<f32> = match position.seg_type() {
             TrackSegType::Straight(position) => {
@@ -210,8 +206,8 @@ impl Speed {
                 .rear_clift()
                 .get(f32::ZERO) as f64;
         let heightfactor = 2.0f64 * (-3.0f64 * (1.5f64 * height_sum.get::<meter>()).powi(4)).exp();
-        let mut downforce = heightfactor * lift;
-        let mut drag = 0.645f64 * cx * area.get::<square_meter>();
+        self.downforce = heightfactor * lift;
+        self.drag = 0.645f64 * cx * area.get::<square_meter>();
 
         for carend in CarEnd::iter() {
             let wing_area = car
@@ -231,10 +227,10 @@ impl Speed {
                 .get(Angle::ZERO)
                 .to_f::<f64>();
             let contribution = 1.23 * wing_area * wing_angle.sin().get::<ratio>();
-            downforce += 4.0 * contribution;
-            drag += contribution;
+            self.downforce += 4.0 * contribution;
+            self.drag += contribution;
         }
-        drag = drag.max(0.0f64);
+        self.drag = self.drag.max(0.0f64);
         self.driven_wheels = car
             .private()
             .car_handle()
@@ -261,23 +257,11 @@ impl Speed {
             .iter()
             .map(|rat| Ratio::new::<ratio>(*rat).to_f())
             .filter(|rat| *rat > Ratio::ZERO)
-            .map(|c| {
-                println!(
-                    "redline: {:?}, radius: {:?}, rat: {:?}",
-                    car.private().engine_rpm_redline(),
-                    radius,
-                    c
-                );
-                c
-            })
             .map(|rat| Velocity::from(car.private().engine_rpm_redline().to_f() * radius) / rat)
-            .fold(Velocity::ZERO, |cur, next| {
-                println!("Gear max speed: {:?}", next);
-                cur.max(next)
-            });
+            .fold(Velocity::ZERO, |cur, next| cur.max(next));
     }
 
-    fn resume_after_recovery(&mut self, time: Time<f64>) {
+    pub fn resume_after_recovery(&mut self, time: Time<f64>) {
         self.requested_gear = 1;
         self.last_shift_time = time;
     }
@@ -378,7 +362,11 @@ impl Speed {
         }
     }
 
-    fn choose_gear<'track>(&mut self, car: &impl CarWithPrivate<'track>, time: Time<f64>) -> i32 {
+    pub fn choose_gear<'track>(
+        &mut self,
+        car: &impl CarWithPrivate<'track>,
+        time: Time<f64>,
+    ) -> i32 {
         if car.private().gear() < 1 {
             self.requested_gear = 1;
             return self.requested_gear;
@@ -442,7 +430,7 @@ impl Speed {
         }
         rolling_ratio = rolling_ratio / 4.0f64;
         if rolling_ratio < Ratio::new::<ratio>(0.9f64) {
-            Self::clamp_unit(rolling_ratio)
+            brake * rolling_ratio.clamp_0_1()
         } else {
             brake
         }
@@ -482,7 +470,7 @@ impl Speed {
         )
     }
 
-    fn apply_speed_target<'track>(
+    pub fn apply_speed_target<'track>(
         &self,
         car: &impl CarWithPrivate<'track>,
         target: Velocity<f64>,
@@ -494,7 +482,7 @@ impl Speed {
         static THROTTLE_ERROR_THRESHOLD: LazyLock<Velocity<f64>> =
             LazyLock::new(|| Velocity::new::<meter_per_second>(0.3f64));
         static BRAKE_ERROR_TRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(0.35f64));
+            LazyLock::new(|| Velocity::new::<meter_per_second>(-0.35f64));
         static TARGET_SPEED_TRESHOLD: LazyLock<Velocity<f64>> =
             LazyLock::new(|| Velocity::new::<meter_per_second>(0.1));
         static CAR_SPEED_TRESHOLD: LazyLock<Velocity<f64>> =
@@ -506,12 +494,14 @@ impl Speed {
         let target_speed: Velocity<f64> = Velocity::ZERO.max(target);
         let error: Velocity<f64> = target_speed - car.speed().x().to_f();
         let throttle: Ratio<f64> = if error > *THROTTLE_ERROR_THRESHOLD {
-            Self::clamp_unit(*THROTTLE_CONST + error / *SPEED_TO_RATIO)
+            (*THROTTLE_CONST + error / *SPEED_TO_RATIO).clamp_0_1()
         } else {
             Ratio::ZERO
         };
         let mut brake = if error < *BRAKE_ERROR_TRESHOLD {
-            Self::clamp_unit(brake_limit).min((-error - *BRAKE_ERROR_TRESHOLD) / *SPEED_TO_RATIO)
+            brake_limit
+                .clamp_0_1()
+                .min((-error - *BRAKE_ERROR_TRESHOLD) / *SPEED_TO_RATIO)
         } else {
             Ratio::ZERO
         };
@@ -520,9 +510,10 @@ impl Speed {
         {
             brake = brake.max(*MAX_BRAKE_ON_LOW_SPEEDS);
         }
-        car_control.accel_cmd =
-            Self::clamp_unit(self.filter_traction(car, throttle)).get::<ratio>() as f32;
-        car_control.brake_cmd = Self::clamp_unit(self.filter_abs(car, brake)).get::<ratio>() as f32;
+        car_control.accel_cmd = (self.filter_traction(car, throttle))
+            .clamp_0_1()
+            .get::<ratio>() as f32;
+        car_control.brake_cmd = self.filter_abs(car, brake).clamp_0_1().get::<ratio>() as f32;
     }
 
     pub fn drive<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track>>(
@@ -556,7 +547,6 @@ impl Speed {
             &mut car_control,
         );
         car_control.gear = self.choose_gear(car, situation.current_time()) as i8;
-        println!("Car control: {:?}", car_control);
         car_control
     }
 }

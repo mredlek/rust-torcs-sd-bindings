@@ -2,13 +2,13 @@ use std::{mem::MaybeUninit, sync::LazyLock};
 
 use strum::IntoEnumIterator as _;
 use torcs_sd_bindings::{
-    algtools::{AngleDirection, AngleExt, LengthVector2},
+    algtools::{AngleDirection, AngleExt, LengthVector2, RatioExt as _},
     c_api::{
         car::{Car, CarCorner, CarInit, CarWithPrivate},
         tgf::PosLocalGlobal as _,
         track::{
-            HasTrack, SegmentCorner, TrackRelativeSide, TrackSeg, TrackSegCorner, TrackSegType,
-            TrkLocPos,
+            HasTrack, SegmentAngle, SegmentCorner, TrackRelativeSide, TrackSeg, TrackSegCorner,
+            TrackSegType, TrkLocPos,
         },
     },
     prelude::*,
@@ -103,7 +103,8 @@ impl Steering {
                 let car_global = pos
                     .track_local_to_global(TrackRelativeSide::ToMiddle)
                     .with_rotation_angle(car.yaw());
-                return Some(target_global.localize(&car_global).to_f());
+                let target_carlocal = target_global.localize(&car_global).to_f();
+                return Some(target_carlocal);
             }
             along -= segment2.length().to_f::<f64>();
             next_segment = [segment2.next_trackseg(), segment2.next_trackseg()];
@@ -116,7 +117,7 @@ impl Steering {
         relative_target_vector: LengthVector2<f64>,
     ) -> Ratio<f64> {
         let angle = relative_target_vector
-            .angle(AngleDirection::Clockwise)
+            .angle(AngleDirection::AntiClockwise)
             .norm_pi_pi();
         Ratio::new::<ratio>(
             (angle / car.init().steer_lock().to_f())
@@ -125,7 +126,7 @@ impl Steering {
         )
     }
 
-    fn choose_steering<'track>(
+    pub fn choose_steering<'track>(
         car: &impl CarWithPrivate<'track>,
         nsegs: usize,
         track_length: Length<f64>,
@@ -175,6 +176,19 @@ impl Steering {
                 .min(local_corner.to_right().to_f());
         }
         clearance
+    }
+
+    pub fn edge_speed_limit<'track>(
+        car: &impl CarWithPrivate<'track>,
+        target_speed: Velocity<f64>,
+        consts: &Consts,
+    ) -> Velocity<f64> {
+        if !ENABLE_EDGE_FEEDBACK {
+            return target_speed;
+        }
+        let fraction = (Self::road_clearance(car) / consts.edge_margin).clamp_0_1();
+        let slow = target_speed.min(consts.rejoin_speed);
+        slow + fraction * (target_speed - slow)
     }
 
     pub fn experimental_radius<'track>(

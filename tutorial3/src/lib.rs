@@ -123,7 +123,9 @@ impl Robot for Tutorial3 {
             .recovery
             .drive_if_needed(args.types, args.car, &args.s)
         {
-            args.race_data.recovery.reset(args.s.current_time());
+            args.race_data
+                .speed
+                .resume_after_recovery(args.s.current_time());
             return control;
         }
         args.race_data

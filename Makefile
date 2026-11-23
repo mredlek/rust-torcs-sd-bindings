@@ -11,6 +11,9 @@ build:
 	$(CARGO) build -p tutorial1
 	$(CARGO) build -p tutorial2
 	$(CARGO) build -p tutorial3
+	$(CARGO) build -p tutorial4
+	$(CARGO) build -p tutorial5
+	$(CARGO) build -p tutorial6
 
 install: build	
 	install -d "$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial1"
@@ -33,3 +36,24 @@ install: build
 	install -d "$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial3"
 	install -m 644 "tutorial3/tutorial3.xml"\
 		"$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial3/tutorial3.xml"
+
+	install -d "$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial4"
+	install -D -m 755 "$(CRATE_LIB)/libtutorial4.so" \
+		"$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial4/tutorial4.so"
+	install -d "$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial4"
+	install -m 644 "tutorial4/tutorial4.xml"\
+		"$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial4/tutorial4.xml"
+
+	install -d "$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial5"
+	install -D -m 755 "$(CRATE_LIB)/libtutorial5.so" \
+		"$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial5/tutorial5.so"
+	install -d "$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial5"
+	install -m 644 "tutorial5/tutorial5.xml"\
+		"$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial5/tutorial5.xml"
+
+	install -d "$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial6"
+	install -D -m 755 "$(CRATE_LIB)/libtutorial6.so" \
+		"$(DESTDIR)$(LIB_PREFIX)/drivers/tutorial6/tutorial6.so"
+	install -d "$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial6"
+	install -m 644 "tutorial6/tutorial6.xml"\
+		"$(DESTDIR)$(SHARE_PREFIX)/drivers/tutorial6/tutorial6.xml"
