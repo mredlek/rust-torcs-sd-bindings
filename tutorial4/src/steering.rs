@@ -1,5 +1,3 @@
-use std::{mem::MaybeUninit, sync::LazyLock};
-
 use strum::IntoEnumIterator as _;
 use torcs_sd_bindings::{
     algtools::{AngleDirection, AngleExt, LengthVector2, RatioExt as _},
@@ -16,27 +14,12 @@ use torcs_sd_bindings::{
 };
 use uom::ConstZero as _;
 
-pub static CONSTS: LazyLock<Consts> = LazyLock::<Consts>::new(|| Consts::default());
-
 const USE_LOOKAHEAD: bool = true;
 const ENABLE_EDGE_FEEDBACK: bool = true;
-pub struct Consts {
-    lookahead_base: Length<f64>,
-    lookahaed_time: Time<f64>,
-    edge_margin: Length<f64>,
-    rejoin_speed: Velocity<f64>,
-}
-
-impl Default for Consts {
-    fn default() -> Self {
-        Self {
-            lookahead_base: Length::new::<meter>(8.0),
-            lookahaed_time: Time::new::<second>(0.33),
-            edge_margin: Length::new::<meter>(1.0), // metres from the car's corners
-            rejoin_speed: Velocity::new::<meter_per_second>(5.0), // m/s at or beyond a road edge
-        }
-    }
-}
+const LOOKAHEAD_BASE: Length<f64> = Length::new_const::<meter>(8.0);
+const LOOKAHEAD_TIME: Time<f64> = Time::new_const::<second>(0.33);
+const EDGE_MARGIN: Length<f64> = Length::new_const::<meter>(1.0); // metres from the car's corners
+const REJOIN_SPEED: Velocity<f64> = Velocity::new_const::<meter_per_second>(5.0); // m/s at or beyond a road edge
 
 pub struct Steering {}
 
@@ -130,10 +113,9 @@ impl Steering {
         car: &impl CarWithPrivate<'track>,
         nsegs: usize,
         track_length: Length<f64>,
-        consts: &Consts,
     ) -> Ratio<f64> {
-        let requested = consts.lookahead_base
-            + consts.lookahaed_time * Velocity::ZERO.max(car.speed().x().to_f());
+        let requested =
+            LOOKAHEAD_BASE + LOOKAHEAD_TIME * Velocity::ZERO.max(car.speed().x().to_f());
         let lookahead = Length::ZERO
             .max(requested)
             .min(Length::ZERO.max(track_length / 2.0f64));
@@ -181,13 +163,12 @@ impl Steering {
     pub fn edge_speed_limit<'track>(
         car: &impl CarWithPrivate<'track>,
         target_speed: Velocity<f64>,
-        consts: &Consts,
     ) -> Velocity<f64> {
         if !ENABLE_EDGE_FEEDBACK {
             return target_speed;
         }
-        let fraction = (Self::road_clearance(car) / consts.edge_margin).clamp_0_1();
-        let slow = target_speed.min(consts.rejoin_speed);
+        let fraction = (Self::road_clearance(car) / EDGE_MARGIN).clamp_0_1();
+        let slow = target_speed.min(REJOIN_SPEED);
         slow + fraction * (target_speed - slow)
     }
 

@@ -9,23 +9,6 @@ use crate::c_api::track::TrackSegTypeDiscriminant;
 use crate::prelude::*;
 use crate::BackingField;
 
-/*
-pub trait NAlgebraPointExt2<Uom> {
-    fn translate_along_vector(&self, direction: Vector2<Length>, scale: Length) -> Self;
-    fn translate_along_rotation(&self, direction: Rotation2, scale: Length) -> Self;
-}
-
-impl NAlgebraPointExt2<Length> for Point2<Length> {
-    fn translate_along_vector(&self, direction: Vector2<Length>, scale: Length) -> Self {
-        let direction: Vector2<f32> = direction.map(|f| f.value);
-        let scale = scale.value / direction.norm();
-        self + (direction * scale).map(Length::new::<meter>)
-    }
-    fn translate_along_rotation(&self, direction: Rotation2, scale: Length) -> Self {
-        self + (direction * Vector2::x() * scale.value).map(Length::new::<meter>)
-    }
-}*/
-
 #[macro_export]
 macro_rules! where_backingfield{
     {} => {};
@@ -109,8 +92,8 @@ macro_rules! where_backingfield{
         $($($where)*)?
 {
     $($inner)*
-        where_backingfield!($($rest)*);
 }
+        where_backingfield!($($rest)*);
     };
     {
         impl<$($generic:ident: BackingField),*$(, [$($impl:tt)*])?> [$traitty:ty] for $implty:ty
@@ -842,9 +825,8 @@ pub trait QuantityTofExt<V: BackingField, [D]>
     fn to_f<W: BackingField>(self) -> Quantity<D, uom::si::SI<W>, W> [ where V: FloatToFloat<W> ];
     }
 }
-}
 
-where_backingfield! {
+
 impl<V: BackingField, [D]> [QuantityTofExt<V, D>] for Quantity<D, uom::si::SI<V>, V>
     [where
     D: uom::si::Dimension + ?Sized]
@@ -857,6 +839,36 @@ impl<V: BackingField, [D]> [QuantityTofExt<V, D>] for Quantity<D, uom::si::SI<V>
             value: <V as FloatToFloat<W>>::cast(self.value),
         }
     }
+    }
+}
+
+pub trait QuantityNumExt<V: BackingField, [D]>
+[where
+    D: uom::si::Dimension + ?Sized,]
+{
+    fn rem_euclid(self, other: Self) -> Self;
+    fn clamp(self, min: Self, max: Self) -> Self;
+}
+
+impl<V: BackingField, [D]> [QuantityNumExt<V, D>] for Quantity<D, uom::si::SI<V>, V>
+    [where
+    D: uom::si::Dimension + ?Sized]
+{
+    fn rem_euclid(self, other: Self) -> Self {
+        Quantity {
+            dimension: PhantomData,
+            units: PhantomData,
+            value: V::rem_euclid(self.value, other.value)
+        }
+    }
+
+    fn clamp(self, min: Self, max: Self) -> Self
+    {
+        Quantity {
+            dimension: PhantomData,
+            units: PhantomData,
+            value: V::clamp(self.value, min.value, max.value)
+        }
     }
 }
 }

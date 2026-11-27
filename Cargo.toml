@@ -25,7 +25,7 @@ simba = "0.10.2"
 smallvec = { version = "1.16.3", features = ["const_generics"] }
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "1.0.38"
-uom = { version = "0.38.0", features = ["autoconvert"] }
+uom = { git = "https://github.com/mredlek/uom", branch = "new_const_for_baseunit", features = ["autoconvert"] }
 
 [build-dependencies]
 bindgen = "*"

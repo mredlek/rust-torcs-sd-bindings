@@ -1,7 +1,8 @@
-use std::{ops::Deref as _, sync::LazyLock};
+use std::ops::Deref as _;
 use strum::IntoEnumIterator;
 use torcs_sd_bindings::algtools::AngleExt;
 
+use std::f32::consts::TAU as TAU32;
 use torcs_sd_bindings::c_api::car::CarInit;
 use torcs_sd_bindings::c_api::tgf::PosLocalGlobal;
 use torcs_sd_bindings::robottools::TrkLocPosExt as _;
@@ -15,18 +16,14 @@ use torcs_sd_bindings::{
     robot::{RobotTypesRace, RobotTypesTrack},
     robottools::SegmentLineFromStart,
 };
-use uom::si::angle::degree;
 use uom::ConstZero;
 
-static STUCK_DELAY: LazyLock<Time<f64>> = LazyLock::new(|| Time::new::<second>(2f64));
-static SLOW_SPEED: LazyLock<Velocity<f32>> =
-    LazyLock::new(|| Velocity::new::<meter_per_second>(2f32));
-static ENTRY_ANGLE: LazyLock<Angle<f32>> =
-    LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
-static EXIT_ANGLE: LazyLock<Angle<f32>> =
-    LazyLock::new(|| Angle::new::<uom::si::angle::degree>(2f32));
-static NEAR_BARRIER: LazyLock<Length<f32>> = LazyLock::new(|| Length::new::<meter>(2f32));
-static TURNING_SPACE: LazyLock<Length<f32>> = LazyLock::new(|| Length::new::<meter>(2f32));
+const STUCK_DELAY: Time<f64> = Time::new_const::<second>(2f64);
+const SLOW_SPEED: Velocity<f32> = Velocity::new_const::<meter_per_second>(2f32);
+const ENTRY_ANGLE: Angle<f32> = Angle::new_const::<uom::si::angle::radian>(2f32 * TAU32 / 360f32);
+const EXIT_ANGLE: Angle<f32> = Angle::new_const::<uom::si::angle::radian>(2f32 * TAU32 / 360f32);
+const NEAR_BARRIER: Length<f32> = Length::new_const::<meter>(2f32);
+const TURNING_SPACE: Length<f32> = Length::new_const::<meter>(2f32);
 
 #[derive(getset::CopyGetters)]
 pub(crate) struct BarrierClearance {
@@ -138,13 +135,13 @@ impl Recovery {
         let speed = car.speed().xy().speed();
 
         if self.mode == RecoveryMode::Driving {
-            let misplaced = angle.abs() > *ENTRY_ANGLE || clearance.minimum() < *NEAR_BARRIER;
-            if situation.current_time() >= Time::ZERO && speed < *SLOW_SPEED && misplaced {
+            let misplaced = angle.abs() > ENTRY_ANGLE || clearance.minimum() < NEAR_BARRIER;
+            if situation.current_time() >= Time::ZERO && speed < SLOW_SPEED && misplaced {
                 self.stuck_time += elapsed;
             } else {
                 self.stuck_time = Time::ZERO;
             }
-            if self.stuck_time >= *STUCK_DELAY {
+            if self.stuck_time >= STUCK_DELAY {
                 let left_barrier = clearance.left < clearance.right;
                 let points_out = if left_barrier {
                     angle < Angle::ZERO
@@ -172,8 +169,8 @@ impl Recovery {
                 self.mode = RecoveryMode::Backing;
             }
 
-            let room_to_turn = clearance.minimum() >= *TURNING_SPACE;
-            let aligned = angle.abs() < *EXIT_ANGLE;
+            let room_to_turn = clearance.minimum() >= TURNING_SPACE;
+            let aligned = angle.abs() < EXIT_ANGLE;
             if room_to_turn && aligned {
                 self.mode = RecoveryMode::Forward;
                 if car.speed().x() >= Velocity::new::<meter_per_second>(-0.3f32) {

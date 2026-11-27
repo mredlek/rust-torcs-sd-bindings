@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use strum::IntoEnumIterator;
 use torcs_sd_bindings::algtools::{AngleExt as _, RatioExt as _};
 use torcs_sd_bindings::c_api::car::{
@@ -25,14 +23,15 @@ use crate::braking::{Braking, BrakingModel};
 pub const CORNER_MARGIN: f64 = 0.90; // allowance for path/model error
 pub const GRIP_RESERVE: f64 = 0.85; // allowance for the simplified tyre model
 pub const BRAKE_USAGE: f64 = 0.70; // fraction of model deceleration used for planning
-pub static BRAKE_MARGIN: LazyLock<Length<f64>> = LazyLock::new(|| Length::new::<meter>(5.0)); // meters
-pub static RESPONSE_TIME: LazyLock<Time<f64>> = LazyLock::new(|| Time::new::<second>(0.4)); // seconds
+pub const BRAKE_MARGIN: Length<f64> = Length::new_const::<meter>(5.0); // meters
+pub const RESPONSE_TIME: Time<f64> = Time::new_const::<second>(0.4); // seconds
 pub const SHIFT_UP: f64 = 0.88; // fraction of engine red line
 pub const SHIFT_DOWN: f64 = 0.75; // maximum predicted fraction in the lower gear
-pub static SHIFT_DELAY: LazyLock<Time<f64>> = LazyLock::new(|| Time::new::<second>(0.7)); // seconds between gear requests
-pub static FUEL_DENSITY: LazyLock<uom::si::f64::MassConcentration> = LazyLock::new(|| {
-    uom::si::f64::MassConcentration::new::<uom::si::mass_concentration::kilogram_per_liter>(1.0f64)
-});
+pub const SHIFT_DELAY: Time<f64> = Time::new_const::<second>(0.7); // seconds between gear requests
+pub const FUEL_DENSITY: uom::si::f64::MassConcentration =
+    uom::si::f64::MassConcentration::new_const::<
+        uom::si::mass_concentration::kilogram_per_cubic_meter,
+    >(1.0f64 * 1E3f64);
 
 // Optional readings: change these to compare the supplied implementations.
 pub const AERO_CORNERS: bool = true;
@@ -271,7 +270,7 @@ impl Speed {
         car: &Car,
         segment: &<Car::Track as Track<'track>>::SegmentUnknown,
     ) -> Velocity<f64> {
-        let mass: Mass<f64> = (self.dry_mass + car.private().fuel().to_f() * *FUEL_DENSITY)
+        let mass: Mass<f64> = (self.dry_mass + car.private().fuel().to_f() * FUEL_DENSITY)
             .max(Mass::new::<kilogram>(1.0f64));
         let grip = 0.0f64.max(segment.surface().friction() as f64 * self.tyre_grip * GRIP_RESERVE);
         let lift = if AERO_CORNERS { self.downforce } else { 0.0f64 };
@@ -300,7 +299,7 @@ impl Speed {
         let segment = car.trkpos().seg();
         let grip = self.minimum_surface_grip * self.tyre_grip * GRIP_RESERVE;
         let mass = Mass::new::<kilogram>(1.0f64)
-            .max(self.dry_mass + car.private().fuel().to_f() * *FUEL_DENSITY);
+            .max(self.dry_mass + car.private().fuel().to_f() * FUEL_DENSITY);
         let a0 = BRAKE_USAGE * grip * 9.81;
         let b = if BRAKING_MODEL == BrakingModel::Basic {
             0.064
@@ -308,7 +307,7 @@ impl Speed {
             BRAKE_USAGE * (grip + self.downforce + self.drag) / mass.get::<kilogram>()
         };
         let speed = Velocity::ZERO.max(car.speed().x().to_f());
-        let margin = *BRAKE_MARGIN + (*RESPONSE_TIME * speed);
+        let margin = BRAKE_MARGIN + (RESPONSE_TIME * speed);
         let fastest = speed.max(self.speed_bound);
         let weakest =
             a0.min(a0 + b * fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>());
@@ -371,7 +370,7 @@ impl Speed {
             self.requested_gear = 1;
             return self.requested_gear;
         }
-        if car.private().gear() != self.requested_gear || time - self.last_shift_time < *SHIFT_DELAY
+        if car.private().gear() != self.requested_gear || time - self.last_shift_time < SHIFT_DELAY
         {
             return self.requested_gear;
         }
@@ -441,8 +440,7 @@ impl Speed {
         car: &impl CarWithPrivate<'track>,
         throttle: Ratio<f64>,
     ) -> Ratio<f64> {
-        static SLIP_MARGIN: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(2.0f64));
+        const SLIP_MARGIN: Velocity<f64> = Velocity::new_const::<meter_per_second>(2.0f64);
         if !ENABLE_TRACTION_CONTROL || car.speed().x() < Velocity::ZERO {
             return throttle;
         }
@@ -464,7 +462,7 @@ impl Speed {
             throttle
                 - Ratio::new::<ratio>(
                     Velocity::ZERO
-                        .max(slip - *SLIP_MARGIN)
+                        .max(slip - SLIP_MARGIN)
                         .get::<meter_per_second>(),
                 ) / 10.0,
         )
@@ -477,38 +475,32 @@ impl Speed {
         brake_limit: Ratio<f64>,
         car_control: &mut CarControl,
     ) {
-        static SPEED_TO_RATIO: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(0.18f64));
-        static THROTTLE_ERROR_THRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(0.3f64));
-        static BRAKE_ERROR_TRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(-0.35f64));
-        static TARGET_SPEED_TRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(0.1));
-        static CAR_SPEED_TRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(1.0));
-        static THROTTLE_CONST: LazyLock<Ratio<f64>> =
-            LazyLock::new(|| Ratio::new::<ratio>(0.12f64));
-        static MAX_BRAKE_ON_LOW_SPEEDS: LazyLock<Ratio<f64>> =
-            LazyLock::new(|| Ratio::new::<ratio>(0.4f64));
+        const SPEED_TO_RATIO: Velocity<f64> = Velocity::new_const::<meter_per_second>(0.18f64);
+        const THROTTLE_ERROR_THRESHOLD: Velocity<f64> =
+            Velocity::new_const::<meter_per_second>(0.3f64);
+        const BRAKE_ERROR_TRESHOLD: Velocity<f64> =
+            Velocity::new_const::<meter_per_second>(-0.35f64);
+        const TARGET_SPEED_TRESHOLD: Velocity<f64> = Velocity::new_const::<meter_per_second>(0.1);
+        const CAR_SPEED_TRESHOLD: Velocity<f64> = Velocity::new_const::<meter_per_second>(1.0);
+        const THROTTLE_CONST: Ratio<f64> = Ratio::new_const::<ratio>(0.12f64);
+        const MAX_BRAKE_ON_LOW_SPEEDS: Ratio<f64> = Ratio::new_const::<ratio>(0.4f64);
         let target_speed: Velocity<f64> = Velocity::ZERO.max(target);
         let error: Velocity<f64> = target_speed - car.speed().x().to_f();
-        let throttle: Ratio<f64> = if error > *THROTTLE_ERROR_THRESHOLD {
-            (*THROTTLE_CONST + error / *SPEED_TO_RATIO).clamp_0_1()
+        let throttle: Ratio<f64> = if error > THROTTLE_ERROR_THRESHOLD {
+            (THROTTLE_CONST + error / SPEED_TO_RATIO).clamp_0_1()
         } else {
             Ratio::ZERO
         };
-        let mut brake = if error < *BRAKE_ERROR_TRESHOLD {
+        let mut brake = if error < BRAKE_ERROR_TRESHOLD {
             brake_limit
                 .clamp_0_1()
-                .min((-error - *BRAKE_ERROR_TRESHOLD) / *SPEED_TO_RATIO)
+                .min((-error - BRAKE_ERROR_TRESHOLD) / SPEED_TO_RATIO)
         } else {
             Ratio::ZERO
         };
-        if target_speed < *TARGET_SPEED_TRESHOLD
-            && car.speed().x().abs().to_f() < *CAR_SPEED_TRESHOLD
+        if target_speed < TARGET_SPEED_TRESHOLD && car.speed().x().abs().to_f() < CAR_SPEED_TRESHOLD
         {
-            brake = brake.max(*MAX_BRAKE_ON_LOW_SPEEDS);
+            brake = brake.max(MAX_BRAKE_ON_LOW_SPEEDS);
         }
         car_control.accel_cmd = (self.filter_traction(car, throttle))
             .clamp_0_1()
@@ -521,12 +513,10 @@ impl Speed {
         car: &RT::PrivateCar,
         situation: &RT::TrackSituation,
     ) -> CarControl {
-        static SPEED_THRESHOLD: LazyLock<Velocity<f64>> =
-            LazyLock::new(|| Velocity::new::<meter_per_second>(0.3f64));
-        static DEFAULT_BRAKE_LIMIT: LazyLock<Ratio<f64>> =
-            LazyLock::new(|| Ratio::new::<ratio>(1.0f64));
+        const SPEED_THRESHOLD: Velocity<f64> = Velocity::new_const::<meter_per_second>(0.3f64);
+        const DEFAULT_BRAKE_LIMIT: Ratio<f64> = Ratio::new_const::<ratio>(1.0f64);
         let mut car_control = CarControl::default();
-        if car.speed().x().to_f() < -*SPEED_THRESHOLD {
+        if car.speed().x().to_f() < -SPEED_THRESHOLD {
             car_control.gear = car.private().gear() as i8;
             car_control.brake_cmd = 0.8f32;
             self.target_speed = Velocity::ZERO;
@@ -543,7 +533,7 @@ impl Speed {
         self.apply_speed_target(
             car,
             self.choose_target_speed(car),
-            *DEFAULT_BRAKE_LIMIT,
+            DEFAULT_BRAKE_LIMIT,
             &mut car_control,
         );
         car_control.gear = self.choose_gear(car, situation.current_time()) as i8;

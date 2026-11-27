@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use torcs_sd_bindings::algtools::{AngleExt as _, RatioExt as _};
 use torcs_sd_bindings::c_api::car::{Car as _, CarControl, CarInit, CarPrivate, CarWithPrivate};
 use torcs_sd_bindings::c_api::raceman::TrackSituation as _;
@@ -25,7 +23,6 @@ use tutorial3::speed::RESPONSE_TIME;
 use uom::ConstZero as _;
 
 use crate::steering::Steering;
-use crate::Tutorial4Module;
 
 #[derive(Debug, Default)]
 pub struct Speed {
@@ -33,23 +30,11 @@ pub struct Speed {
 }
 
 const USE_SHORT_TURN_HEURISTIC: bool = false;
-
-pub struct Consts {
-    speed_threshold: Velocity<f64>,
-    default_brake_limit: Ratio<f64>,
-}
-
-impl Default for Consts {
-    fn default() -> Self {
-        Consts {
-            speed_threshold: Velocity::new::<meter_per_second>(0.3f64),
-            default_brake_limit: Ratio::new::<ratio>(1.0f64),
-        }
-    }
-}
+const SPEED_TRESHOLD: Velocity<f64> = Velocity::new_const::<meter_per_second>(0.3f64);
+const DEFAULT_BRAKE_LIMIT: Ratio<f64> = Ratio::new_const::<ratio>(1.0f64);
 
 impl Speed {
-    pub(crate) fn configure<'track>(
+    pub fn configure<'track>(
         &mut self,
         track: &impl Track<'track>,
         car: &impl CarWithPrivate<'track>,
@@ -61,33 +46,24 @@ impl Speed {
         car: &RT::PrivateCar,
         track: &RT::Track,
         situation: &RT::TrackSituation,
-        module_data: &Tutorial4Module,
     ) -> CarControl {
         let mut car_control = CarControl::default();
-        if car.speed().x().to_f() < -module_data.speed_consts.speed_threshold {
+        if car.speed().x().to_f() < -SPEED_TRESHOLD {
             car_control.gear = car.private().gear() as i8;
             car_control.brake_cmd = 0.8f32;
             self.parent.set_target_speed(Velocity::ZERO);
             return car_control;
         }
-        car_control.steer = Steering::choose_steering(
-            car,
-            track.nseg() as usize,
-            track.length().to_f(),
-            &module_data.steering_consts,
-        )
-        .clamp_m1_1()
-        .to_f()
-        .value;
+        car_control.steer =
+            Steering::choose_steering(car, track.nseg() as usize, track.length().to_f())
+                .clamp_m1_1()
+                .to_f()
+                .value;
 
         self.parent.apply_speed_target(
             car,
-            Steering::edge_speed_limit(
-                car,
-                self.choose_target_speed(car),
-                &module_data.steering_consts,
-            ),
-            module_data.speed_consts.default_brake_limit,
+            Steering::edge_speed_limit(car, self.choose_target_speed(car)),
+            DEFAULT_BRAKE_LIMIT,
             &mut car_control,
         );
         car_control.gear = self.parent.choose_gear(car, situation.current_time()) as i8;
@@ -99,7 +75,7 @@ impl Speed {
         segment: &<Car::Track as Track<'track>>::SegmentUnknown,
     ) -> Velocity<f64> {
         let mass: Mass<f64> = (self.parent.dry_mass()
-            + car.private().fuel().to_f::<f64>() * *FUEL_DENSITY)
+            + car.private().fuel().to_f::<f64>() * FUEL_DENSITY)
             .max(Mass::new::<kilogram>(1.0f64));
         let grip = 0.0f64
             .max(segment.surface().friction() as f64 * self.parent.tyre_grip() * GRIP_RESERVE);
@@ -154,7 +130,7 @@ impl Speed {
         let segment = car.trkpos().seg();
         let grip = self.parent.minimum_surface_grip() * self.parent.tyre_grip() * GRIP_RESERVE;
         let mass = Mass::new::<kilogram>(1.0f64)
-            .max(self.parent.dry_mass() + car.private().fuel().to_f::<f64>() * *FUEL_DENSITY);
+            .max(self.parent.dry_mass() + car.private().fuel().to_f::<f64>() * FUEL_DENSITY);
         let a0 = BRAKE_USAGE * grip * 9.81;
         let b = if BRAKING_MODEL == BrakingModel::Basic {
             0.064
@@ -163,7 +139,7 @@ impl Speed {
                 / mass.get::<kilogram>()
         };
         let speed = Velocity::ZERO.max(car.speed().x().to_f::<f64>());
-        let margin = *BRAKE_MARGIN + (*RESPONSE_TIME * speed);
+        let margin = BRAKE_MARGIN + (RESPONSE_TIME * speed);
         let fastest = speed.max(self.parent.speed_bound());
         let weakest =
             a0.min(a0 + b * fastest.get::<meter_per_second>() * fastest.get::<meter_per_second>());
@@ -209,7 +185,7 @@ impl Speed {
         target
     }
 
-    pub(crate) fn resume_after_recovery(&mut self, time: Time<f64>) {
+    pub fn resume_after_recovery(&mut self, time: Time<f64>) {
         self.parent.resume_after_recovery(time);
     }
 }

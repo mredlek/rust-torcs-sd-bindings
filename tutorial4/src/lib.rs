@@ -25,12 +25,6 @@ pub use tutorial3::Recovery;
 #[allow(dead_code)]
 struct Tutorial4 {}
 
-#[derive(Default)]
-pub struct Tutorial4Module {
-    steering_consts: crate::steering::Consts,
-    speed_consts: crate::speed::Consts,
-}
-
 #[derive(Debug, Default)]
 struct Tutorial4Race {
     recovery: Recovery,
@@ -40,7 +34,7 @@ struct Tutorial4Race {
 torcs_sd_bindings::robotmodule!(tutorial4: crate::Tutorial4);
 
 impl Robot for Tutorial4 {
-    type ModuleData<'module, RT: RobotTypesModule<'module> + 'static> = Tutorial4Module;
+    type ModuleData<'module, RT: RobotTypesModule<'module> + 'static> = ();
     type SharedTrackData<'module: 'track, 'track, RT: RobotTypesTrack<'module, 'track> + 'static> =
         ();
 
@@ -72,7 +66,7 @@ impl Robot for Tutorial4 {
         builder
             .add_fixed_robot(String::from("tutorial 4a"), String::from("Tutorial 4A"))
             .expect("Create robot succeeded");
-        Tutorial4Module::default()
+        ()
     }
 
     fn new_track<
@@ -133,12 +127,9 @@ impl Robot for Tutorial4 {
                 .resume_after_recovery(args.s.current_time());
             return control;
         }
-        args.race_data.speed.drive::<RT>(
-            args.car,
-            args.track,
-            RT::as_tracksituation(&args.s),
-            &args.module_data,
-        )
+        args.race_data
+            .speed
+            .drive::<RT>(args.car, args.track, RT::as_tracksituation(&args.s))
     }
 
     fn shutdown<
