@@ -3,7 +3,7 @@ use torcs_sd_bindings::c_api::car::Car;
 use torcs_sd_bindings::c_api::raceman::TrackSituation;
 use torcs_sd_bindings::c_api::track::Track;
 use torcs_sd_bindings::prelude::*;
-mod traffic;
+//mod traffic;
 
 use torcs_sd_bindings::robot::{
     RobotArgsEndRace, RobotArgsNewRace, RobotArgsNewTrack, RobotArgsRace, RobotArgsShutdown,
